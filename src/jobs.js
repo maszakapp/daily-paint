@@ -1,0 +1,86 @@
+// งานอัตโนมัติ: เปิดแคนวาสใหม่, ถ่ายภาพตอนเที่ยงคืน, ปิดการขาย
+// ทุกงานรันซ้ำได้ปลอดภัย (ถ้าทำไปแล้วจะไม่ทำซ้ำ) และรันย้อนหลังได้ถ้าเซิร์ฟเวอร์ดับตอนเที่ยงคืน
+import cron from 'node-cron';
+import { q, tx } from './db.js';
+import { config } from './config.js';
+import { dayKey, addDays, paletteFor, defaultThemeFor } from './day.js';
+import { renderCanvas } from './render.js';
+import * as storage from './storage.js';
+
+export async function ensureCanvas(day) {
+  await q(
+    `INSERT INTO canvases (day, theme, palette, price_satang) VALUES ($1,$2,$3,$4) ON CONFLICT (day) DO NOTHING`,
+    [day, defaultThemeFor(day), paletteFor(day), config.priceSatang],
+  );
+}
+
+// ถ่ายภาพแคนวาสของวันที่หมดเวลาแล้ว: ล็อก, สร้างไฟล์ภาพ, บันทึกสัดส่วนผลงาน, เปิดขาย
+export async function snapshotDay(day, now = Date.now()) {
+  if (day >= dayKey(now)) throw new Error(`ยังไม่หมดวัน ${day}`);
+  // ล็อกก่อนเพื่อไม่ให้ใครวาดเพิ่มระหว่างสร้างภาพ
+  const locked = await tx(async c => {
+    const { rows } = await c.query(`SELECT * FROM canvases WHERE day=$1 FOR UPDATE`, [day]);
+    const cv = rows[0];
+    if (!cv || cv.status !== 'open') return null;
+    const px = (await c.query(`SELECT x,y,color,painter_id FROM pixels WHERE day=$1`, [day])).rows;
+    const counts = new Map();
+    for (const p of px) counts.set(p.painter_id, (counts.get(p.painter_id) || 0) + 1);
+    for (const [pid, n] of counts)
+      await c.query(`INSERT INTO contributions (day,painter_id,pixel_count) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, [day, pid, n]);
+    const saleEnds = new Date(now + config.saleHours * 3600e3);
+    // ไม่มีใครวาดเลย → ปิดทันที ไม่เปิดขาย
+    const status = px.length ? 'on_sale' : 'closed';
+    await c.query(
+      `UPDATE canvases SET status=$2, locked_at=now(), sale_ends_at=$3, pixel_count=$4 WHERE day=$1`,
+      [day, status, saleEnds, px.length],
+    );
+    return { cv, px };
+  });
+  if (!locked) return false;
+  const { cv, px } = locked;
+  const full = await renderCanvas(px, cv.palette, 2048);
+  const preview = await renderCanvas(px, cv.palette, 512);
+  const imageKey = await storage.put(`canvases/${day}/full.png`, full);
+  const previewKey = await storage.put(`canvases/${day}/preview.png`, preview);
+  await q(`UPDATE canvases SET image_key=$2, preview_key=$3 WHERE day=$1`, [day, imageKey, previewKey]);
+  return true;
+}
+
+// สร้างไฟล์ภาพที่ยังไม่มี (เช่น เซิร์ฟเวอร์ดับระหว่างสร้าง)
+async function repairImages() {
+  const { rows } = await q(`SELECT day FROM canvases WHERE status<>'open' AND image_key IS NULL AND pixel_count>0`);
+  for (const { day } of rows) {
+    const cv = (await q(`SELECT palette FROM canvases WHERE day=$1`, [day])).rows[0];
+    const px = (await q(`SELECT x,y,color FROM pixels WHERE day=$1`, [day])).rows;
+    const imageKey = await storage.put(`canvases/${day}/full.png`, await renderCanvas(px, cv.palette, 2048));
+    const previewKey = await storage.put(`canvases/${day}/preview.png`, await renderCanvas(px, cv.palette, 512));
+    await q(`UPDATE canvases SET image_key=$2, preview_key=$3 WHERE day=$1`, [day, imageKey, previewKey]);
+  }
+}
+
+export async function closeSales(now = Date.now()) {
+  await q(`UPDATE canvases SET status='closed' WHERE status='on_sale' AND sale_ends_at < $1`, [new Date(now)]);
+}
+
+// งานหลักที่รันทุกนาที: ทำทุกอย่างให้ตรงกับเวลาปัจจุบัน
+export async function tick(now = Date.now()) {
+  const today = dayKey(now);
+  await ensureCanvas(today);
+  await ensureCanvas(addDays(today, 1));
+  const { rows } = await q(`SELECT day FROM canvases WHERE status='open' AND day < $1 ORDER BY day`, [today]);
+  for (const { day } of rows) await snapshotDay(day, now);
+  await repairImages();
+  await closeSales(now);
+}
+
+export function startJobs() {
+  let running = false;
+  const run = async () => {
+    if (running) return;
+    running = true;
+    try { await tick(); } catch (e) { console.error('[jobs]', e); } finally { running = false; }
+  };
+  run();
+  // ทุกนาที (ตรงเที่ยงคืนเวลาไทยจะถ่ายภาพภายใน 1 นาที)
+  cron.schedule('* * * * *', run, { timezone: 'Asia/Bangkok' });
+}

@@ -1,0 +1,23 @@
+{
+  "name": "daily-paint-backend",
+  "version": "1.0.0",
+  "description": "หลังบ้านเว็บเพ้นท์รวมรายวัน: แคนวาส 256x256, ถ่ายภาพเที่ยงคืน, ขายภาพผ่าน Omise PromptPay, แบ่งรายได้ให้นักวาด",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "db:init": "node scripts/init-db.js",
+    "snapshot": "node scripts/snapshot.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "node-cron": "^3.0.3",
+    "pg": "^8.13.1",
+    "sharp": "^0.33.5"
+  }
+}

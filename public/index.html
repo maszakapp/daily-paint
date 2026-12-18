@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>เพ้นท์รวมรายวัน</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;800&family=Silkscreen&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap nav">
+    <a href="#paint" class="logo">เพ้นท์รวม<span class="px">DAILY</span></a>
+    <nav>
+      <a href="#paint" data-r="paint">วาด</a>
+      <a href="#shop" data-r="shop">ร้านภาพ</a>
+      <a href="#library" data-r="library">คลังภาพของฉัน</a>
+      <a href="#earnings" data-r="earnings" class="painter-only">รายได้</a>
+      <a href="#admin" data-r="admin" class="admin-only">ผู้ดูแล</a>
+    </nav>
+    <button id="authBtn" class="small">เข้าสู่ระบบ</button>
+  </div>
+</header>
+<div class="wrap"><div id="toast" role="status"></div></div>
+
+<!-- ============ หน้าวาด ============ -->
+<section id="v-paint" class="view wrap">
+  <div class="hero">
+    <div><span class="chip px" id="dayNo">DAY –</span><h1 id="themeH">กำลังโหลด…</h1></div>
+    <div class="cd"><span class="mute">แคนวาสปิดในอีก</span><b id="cd" class="px">--:--:--</b></div>
+  </div>
+  <div class="paint-grid">
+    <div class="card">
+      <div id="stage">
+        <div id="inner">
+          <canvas id="cv" width="256" height="256"></canvas>
+          <img id="ovImg" alt="">
+          <div id="grid"></div>
+        </div>
+      </div>
+      <div id="hover" class="mute">ชี้ที่แคนวาสเพื่อดูว่าใครวาด</div>
+    </div>
+    <div class="tools card">
+      <div class="tgroup" role="toolbar" aria-label="เครื่องมือ">
+        <button data-tool="brush" class="on" title="พู่กัน (B)">พู่กัน</button>
+        <button data-tool="erase" title="ยางลบ ลบได้เฉพาะของตัวเอง (E)">ยางลบ</button>
+        <button data-tool="pick" title="ดูดสี (I)">ดูดสี</button>
+        <button data-tool="move" title="เลื่อนดู (Space ค้าง)">เลื่อน</button>
+      </div>
+      <div class="tgroup">
+        <span class="mute">ขนาดหัวแปรง</span>
+        <button data-size="1" class="on">1</button><button data-size="2">2</button><button data-size="3">3</button><button data-size="4">4</button>
+      </div>
+      <div id="pal" class="pal" role="radiogroup" aria-label="จานสีวันนี้"></div>
+      <div class="tgroup">
+        <button id="undo" title="ย้อนกลับ (Ctrl+Z)">↶ ย้อน</button>
+        <button id="redo" title="ทำซ้ำ (Ctrl+Y)">↷ ทำซ้ำ</button>
+        <button id="clearPending" title="ล้างที่ยังไม่บันทึก">ล้าง</button>
+      </div>
+      <div class="tgroup">
+        <button id="zOut" title="ซูมออก (-)">−</button><span id="zLbl" class="px mute">fit</span><button id="zIn" title="ซูมเข้า (+)">+</button>
+        <button id="gridB" title="เส้นตาราง (G)">ตาราง</button>
+      </div>
+      <details class="ov">
+        <summary>ภาพอ้างอิง (Overlay)</summary>
+        <p class="mute">วางภาพไว้บนแคนวาสเพื่อวาดตาม เห็นแค่คุณคนเดียว ไม่ถูกบันทึก</p>
+        <input type="file" id="ovFile" accept="image/*">
+        <label>ความจาง <input type="range" id="ovOp" min="0" max="100" value="40"></label>
+        <label><input type="checkbox" id="ovOn" checked> แสดงภาพอ้างอิง</label>
+        <label><input type="checkbox" id="mineOnly"> แสดงเฉพาะพิกเซลของฉัน</label>
+      </details>
+      <div>
+        <div><b id="used">0</b> / <span id="limit">–</span> พิกเซลวันนี้</div>
+        <div class="meter"><i id="meter"></i></div>
+        <div class="mute" id="pendingTx">ยังไม่มีการเปลี่ยนแปลง</div>
+      </div>
+      <button id="save" class="big" disabled>บันทึกลงแคนวาส</button>
+      <p class="mute tip">คลิกซ้ายวาด · คลิกขวาลบของตัวเอง · Ctrl+ล้อเมาส์ซูม · ค้าง Space แล้วลากเพื่อเลื่อน</p>
+      <div id="painters"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ร้านภาพ ============ -->
+<section id="v-shop" class="view wrap">
+  <h2 class="big-h">ร้านภาพ</h2>
+  <p class="lead">ภาพของแต่ละวันเปิดขายหลังแคนวาสปิด ผู้ซื้อได้ไฟล์ PNG ขนาด 2048×2048 พร้อมเลขฉบับ เงิน 90% แบ่งให้นักวาดตามจำนวนพิกเซล</p>
+  <div id="shopL" class="gal"></div>
+</section>
+
+<!-- ============ คลังภาพ ============ -->
+<section id="v-library" class="view wrap">
+  <h2 class="big-h">คลังภาพของฉัน</h2>
+  <div id="libL" class="gal"></div>
+</section>
+
+<!-- ============ รายได้ ============ -->
+<section id="v-earnings" class="view wrap">
+  <h2 class="big-h">รายได้ของฉัน</h2>
+  <div class="two">
+    <div class="card">
+      <div class="mute">ยอดถอนได้</div><div class="money px" id="bal">฿0.00</div>
+      <form id="ppF"><label>PromptPay สำหรับรับเงิน<input id="ppIn" inputmode="numeric" placeholder="เบอร์โทรหรือเลขบัตรประชาชน"></label><button>บันทึก</button></form>
+      <form id="wdF"><label>จำนวนที่ถอน (บาท)<input id="wdIn" type="number" min="1" step="0.01"></label><button>ขอถอนเงิน</button></form>
+      <p class="mute" id="minTx"></p>
+    </div>
+    <div class="card"><h3>ประวัติ</h3><ul id="hist" class="list"></ul></div>
+  </div>
+</section>
+
+<!-- ============ ผู้ดูแล ============ -->
+<section id="v-admin" class="view wrap">
+  <h2 class="big-h">ผู้ดูแลระบบ</h2>
+  <div class="two">
+    <div class="card"><h3>ภาพรวม</h3><div id="sum" class="stats"></div>
+      <h3>ธีมและราคา</h3>
+      <form id="thF" class="stack-f">
+        <label>วัน<select id="thDay"></select></label>
+        <label>ธีม<input id="thIn" maxlength="60"></label>
+        <label>ราคา (บาท)<input id="prIn" type="number" min="20" step="1"></label>
+        <button>บันทึก</button>
+      </form>
+    </div>
+    <div class="card"><h3>ผู้ใช้</h3><p class="mute">ตั้งเพื่อนๆ เป็น “นักวาด” เพื่อให้วาดและรับส่วนแบ่งได้</p><ul id="users" class="list"></ul></div>
+  </div>
+  <div class="card" style="margin-top:20px"><h3>คำขอถอนเงิน</h3><p class="mute">โอนผ่าน PromptPay ให้เรียบร้อยก่อน แล้วค่อยกด “โอนแล้ว”</p><ul id="pays" class="list"></ul></div>
+</section>
+
+<!-- ============ หน้าต่าง ============ -->
+<dialog id="authD">
+  <form method="dialog" id="authF" class="stack-f">
+    <h3 id="authT">เข้าสู่ระบบ</h3>
+    <label class="reg">ชื่อที่แสดง<input id="aName" maxlength="40" autocomplete="nickname"></label>
+    <label>อีเมล<input id="aEmail" type="email" required autocomplete="email"></label>
+    <label>รหัสผ่าน<input id="aPass" type="password" required minlength="8" autocomplete="current-password"></label>
+    <button id="aGo" class="big">เข้าสู่ระบบ</button>
+    <button type="button" id="aSwitch" class="link">ยังไม่มีบัญชี? สมัครสมาชิก</button>
+    <button type="button" class="link" onclick="this.closest('dialog').close()">ปิด</button>
+  </form>
+</dialog>
+
+<dialog id="payD">
+  <div class="stack-f center">
+    <h3 id="payT">สแกนจ่ายด้วย PromptPay</h3>
+    <img id="qr" alt="QR PromptPay">
+    <p id="paySt" class="mute">รอการชำระเงิน… ระบบจะอัปเดตเองเมื่อจ่ายสำเร็จ</p>
+    <a id="payDl" class="btn big" hidden>ดาวน์โหลดภาพ</a>
+    <button type="button" onclick="this.closest('dialog').close()">ปิด</button>
+  </div>
+</dialog>
+
+<script src="/app.js"></script>
+</body>
+</html>

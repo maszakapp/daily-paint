@@ -1,0 +1,309 @@
+import express from 'express';
+import bcrypt from 'bcryptjs';
+import { q, tx } from './db.js';
+import { config } from './config.js';
+import { signToken, requireAuth, requireRole, signDownload, verifyDownload } from './auth.js';
+import { dayKey, dayStartMs, addDays, dayNumber } from './day.js';
+import { ensureCanvas } from './jobs.js';
+import { createPromptPayCharge, retrieveCharge, verifyWebhookSignature } from './omise.js';
+import { applyCharge } from './payments.js';
+import * as storage from './storage.js';
+
+export const api = express.Router();
+const wrap = fn => (req, res, next) => fn(req, res, next).catch(next);
+const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
+const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
+const publicUser = u => ({ id: u.id, email: u.email, display_name: u.display_name, role: u.role, promptpay_id: u.promptpay_id });
+
+// ---------- บัญชีผู้ใช้ ----------
+api.post('/auth/register', wrap(async (req, res) => {
+  const { email, password, display_name } = req.body || {};
+  if (typeof email !== 'string' || !/^\S+@\S+\.\S+$/.test(email)) return bad(res, 'อีเมลไม่ถูกต้อง');
+  if (typeof password !== 'string' || password.length < 8) return bad(res, 'รหัสผ่านต้องยาวอย่างน้อย 8 ตัว');
+  const name = String(display_name || email.split('@')[0]).trim().slice(0, 40);
+  const hash = await bcrypt.hash(password, 10);
+  // คนแรกที่สมัครเป็นผู้ดูแลระบบ
+  const first = (await q(`SELECT COUNT(*)::int AS n FROM users`)).rows[0].n === 0;
+  try {
+    const { rows } = await q(
+      `INSERT INTO users (email, password_hash, display_name, role) VALUES (lower($1),$2,$3,$4) RETURNING *`,
+      [email, hash, name, first ? 'admin' : 'buyer'],
+    );
+    res.json({ token: signToken(rows[0]), user: publicUser(rows[0]) });
+  } catch (e) {
+    if (e.code === '23505') return bad(res, 'อีเมลนี้มีบัญชีแล้ว', 409);
+    throw e;
+  }
+}));
+
+api.post('/auth/login', wrap(async (req, res) => {
+  const { email, password } = req.body || {};
+  const u = (await q(`SELECT * FROM users WHERE email=lower($1)`, [String(email || '')])).rows[0];
+  if (!u || !(await bcrypt.compare(String(password || ''), u.password_hash))) return bad(res, 'อีเมลหรือรหัสผ่านไม่ถูกต้อง', 401);
+  res.json({ token: signToken(u), user: publicUser(u) });
+}));
+
+api.get('/me', requireAuth, wrap(async (req, res) => {
+  const u = (await q(`SELECT * FROM users WHERE id=$1`, [req.user.id])).rows[0];
+  if (!u) return bad(res, 'ไม่พบผู้ใช้', 404);
+  res.json({ user: publicUser(u), token: signToken(u) }); // คืนโทเคนใหม่เผื่อสิทธิ์ถูกเปลี่ยน
+}));
+
+api.patch('/me', requireAuth, wrap(async (req, res) => {
+  const { display_name, promptpay_id } = req.body || {};
+  const u = (await q(
+    `UPDATE users SET display_name=COALESCE($2,display_name), promptpay_id=COALESCE($3,promptpay_id) WHERE id=$1 RETURNING *`,
+    [req.user.id, display_name ? String(display_name).trim().slice(0, 40) : null, promptpay_id ? String(promptpay_id).replace(/\D/g, '').slice(0, 15) : null],
+  )).rows[0];
+  res.json({ user: publicUser(u) });
+}));
+
+// ---------- แคนวาส ----------
+async function canvasPayload(day, withPixels) {
+  const cv = (await q(`SELECT * FROM canvases WHERE day=$1`, [day])).rows[0];
+  if (!cv) return null;
+  const out = {
+    day: cv.day, number: dayNumber(cv.day), theme: cv.theme, palette: cv.palette, status: cv.status,
+    price_satang: cv.price_satang, ends_at: new Date(dayStartMs(addDays(cv.day, 1))).toISOString(),
+    sale_ends_at: cv.sale_ends_at, pixel_count: cv.pixel_count, limit: config.dailyPixelLimit,
+    preview_url: cv.preview_key ? `${config.publicUrl}/api/canvases/${cv.day}/preview.png` : null,
+  };
+  if (withPixels) {
+    const { rows } = await q(
+      `SELECT p.x,p.y,p.color,p.painter_id,u.display_name FROM pixels p JOIN users u ON u.id=p.painter_id WHERE p.day=$1`, [day]);
+    // ส่งแบบย่อ: ตำแหน่ง*8+สี และรหัสนักวาด เพื่อลดขนาดข้อมูล
+    const painters = {};
+    out.pixels = rows.map(r => { painters[r.painter_id] = r.display_name; return [(r.y * 256 + r.x) * 8 + r.color, r.painter_id]; });
+    out.painters = painters;
+  }
+  return out;
+}
+
+api.get('/canvas/today', wrap(async (req, res) => {
+  const day = dayKey();
+  await ensureCanvas(day);
+  res.json(await canvasPayload(day, true));
+}));
+
+// วาด/ลบพิกเซล (เฉพาะนักวาด) — โควตาและสิทธิ์ตรวจที่เซิร์ฟเวอร์
+api.post('/canvas/today/pixels', requireAuth, requireRole('painter', 'admin'), wrap(async (req, res) => {
+  const set = Array.isArray(req.body?.set) ? req.body.set : [];
+  const erase = Array.isArray(req.body?.erase) ? req.body.erase : [];
+  if (set.length + erase.length > 20000) return bad(res, 'ส่งพิกเซลมากเกินไปในครั้งเดียว');
+  const okXY = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < 256 && y < 256;
+  for (const p of set) if (!Array.isArray(p) || !okXY(p[0], p[1]) || !Number.isInteger(p[2]) || p[2] < 0 || p[2] > 7) return bad(res, 'ข้อมูลพิกเซลไม่ถูกต้อง');
+  for (const p of erase) if (!Array.isArray(p) || !okXY(p[0], p[1])) return bad(res, 'ข้อมูลพิกเซลไม่ถูกต้อง');
+  const day = dayKey();
+  await ensureCanvas(day);
+  const result = await tx(async c => {
+    const cv = (await c.query(`SELECT status FROM canvases WHERE day=$1 FOR UPDATE`, [day])).rows[0];
+    if (cv.status !== 'open') return { error: 'แคนวาสวันนี้ปิดแล้ว' };
+    // ลบได้เฉพาะพิกเซลของตัวเอง (ส่งเป็นชุดเดียว เร็วกว่าทีละช่อง)
+    if (erase.length)
+      await c.query(
+        `DELETE FROM pixels p USING unnest($2::smallint[], $3::smallint[]) AS t(x,y)
+          WHERE p.day=$1 AND p.x=t.x AND p.y=t.y AND p.painter_id=$4`,
+        [day, erase.map(p => p[0]), erase.map(p => p[1]), req.user.id]);
+    // ตำแหน่งซ้ำในชุดเดียวกัน ให้ใช้สีหลังสุด
+    const uniq = new Map(set.map(([x, y, col]) => [y * 256 + x, col]));
+    if (uniq.size) {
+      const xs = [], ys = [], cs = [];
+      for (const [i, col] of uniq) { xs.push(i % 256); ys.push(i >> 8); cs.push(col); }
+      await c.query(
+        `INSERT INTO pixels (day,x,y,color,painter_id)
+         SELECT $1, t.x, t.y, t.c, $5 FROM unnest($2::smallint[], $3::smallint[], $4::smallint[]) AS t(x,y,c)
+         ON CONFLICT (day,x,y) DO UPDATE SET color=EXCLUDED.color, painter_id=EXCLUDED.painter_id, updated_at=now()`,
+        [day, xs, ys, cs, req.user.id]);
+    }
+    const used = (await c.query(`SELECT COUNT(*)::int AS n FROM pixels WHERE day=$1 AND painter_id=$2`, [day, req.user.id])).rows[0].n;
+    if (used > config.dailyPixelLimit) throw Object.assign(new Error('quota'), { quota: used });
+    return { used };
+  }).catch(e => { if (e.quota) return { error: `เกินโควตา ${config.dailyPixelLimit.toLocaleString()} พิกเซลต่อวัน` }; throw e; });
+  if (result.error) return bad(res, result.error, 409);
+  res.json({ used: result.used, limit: config.dailyPixelLimit });
+}));
+
+// แกลเลอรี/ร้านค้า: ภาพที่ปิดแล้ว
+api.get('/canvases', wrap(async (req, res) => {
+  const { rows } = await q(`SELECT day FROM canvases WHERE status<>'open' ORDER BY day DESC LIMIT 60`);
+  const list = [];
+  for (const r of rows) {
+    const p = await canvasPayload(r.day, false);
+    p.sold = (await q(`SELECT COUNT(*)::int AS n FROM orders WHERE day=$1 AND status='paid'`, [r.day])).rows[0].n;
+    p.contributors = (await q(
+      `SELECT u.display_name, c.pixel_count FROM contributions c JOIN users u ON u.id=c.painter_id WHERE c.day=$1 ORDER BY c.pixel_count DESC`, [r.day])).rows;
+    list.push(p);
+  }
+  res.json(list);
+}));
+
+api.get('/canvases/:day/preview.png', wrap(async (req, res) => {
+  if (!isDay(req.params.day)) return bad(res, 'วันที่ไม่ถูกต้อง');
+  const cv = (await q(`SELECT preview_key FROM canvases WHERE day=$1`, [req.params.day])).rows[0];
+  if (!cv?.preview_key) return bad(res, 'ยังไม่มีภาพ', 404);
+  res.type('png').set('Cache-Control', 'public, max-age=86400').send(await storage.get(cv.preview_key));
+}));
+
+// ---------- ร้านค้า ----------
+api.post('/canvases/:day/buy', requireAuth, wrap(async (req, res) => {
+  const day = req.params.day;
+  if (!isDay(day)) return bad(res, 'วันที่ไม่ถูกต้อง');
+  const cv = (await q(`SELECT * FROM canvases WHERE day=$1`, [day])).rows[0];
+  if (!cv || cv.status !== 'on_sale' || new Date(cv.sale_ends_at) < new Date()) return bad(res, 'ภาพนี้ไม่ได้เปิดขายแล้ว', 409);
+  const order = (await q(
+    `INSERT INTO orders (day, buyer_id, amount_satang) VALUES ($1,$2,$3) RETURNING *`, [day, req.user.id, cv.price_satang])).rows[0];
+  let charge;
+  try {
+    charge = await createPromptPayCharge({ amountSatang: order.amount_satang, orderId: order.id, day });
+  } catch (e) {
+    await q(`UPDATE orders SET status='failed' WHERE id=$1`, [order.id]);
+    console.error(e.omise || e);
+    return bad(res, 'สร้างรายการชำระเงินไม่สำเร็จ ลองใหม่อีกครั้ง', 502);
+  }
+  await q(`UPDATE orders SET omise_charge_id=$2 WHERE id=$1`, [order.id, charge.id]);
+  res.json({
+    order_id: order.id,
+    amount_satang: order.amount_satang,
+    qr_image: charge.source?.scannable_code?.image?.download_uri || null,
+    expires_at: charge.expires_at || null,
+  });
+}));
+
+// หน้าเว็บถามสถานะเป็นระยะ; ถ้ายังรอจ่าย จะเช็กกับ Omise โดยตรงด้วย (กันกรณี webhook ไม่มา)
+api.get('/orders/:id', requireAuth, wrap(async (req, res) => {
+  let o = (await q(`SELECT * FROM orders WHERE id::text=$1 AND buyer_id=$2`, [req.params.id, req.user.id])).rows[0];
+  if (!o) return bad(res, 'ไม่พบคำสั่งซื้อ', 404);
+  if (o.status === 'pending' && o.omise_charge_id && Date.now() - new Date(o.created_at) > 5000) {
+    try { o = (await applyCharge(await retrieveCharge(o.omise_charge_id))) || o; } catch (e) { console.error(e.omise || e); }
+  }
+  res.json({ id: o.id, day: o.day, status: o.status, edition_no: o.edition_no });
+}));
+
+api.get('/me/library', requireAuth, wrap(async (req, res) => {
+  const { rows } = await q(
+    `SELECT o.id, o.day, o.edition_no, o.paid_at, c.theme,
+            (SELECT COUNT(*)::int FROM orders o2 WHERE o2.day=o.day AND o2.status='paid') AS edition_total
+       FROM orders o JOIN canvases c ON c.day=o.day
+      WHERE o.buyer_id=$1 AND o.status='paid' ORDER BY o.paid_at DESC`, [req.user.id]);
+  res.json(rows.map(r => ({
+    ...r, number: dayNumber(r.day),
+    preview_url: `${config.publicUrl}/api/canvases/${r.day}/preview.png`,
+    download_url: `${config.publicUrl}/api/download?token=${signDownload(r.id)}`,
+  })));
+}));
+
+// ดาวน์โหลดภาพเต็ม (ลิงก์มีอายุ 15 นาที)
+api.get('/download', wrap(async (req, res) => {
+  let oid;
+  try { oid = verifyDownload(String(req.query.token || '')); } catch { return bad(res, 'ลิงก์หมดอายุ กลับไปที่คลังภาพแล้วกดดาวน์โหลดใหม่', 401); }
+  const o = (await q(`SELECT o.*, c.image_key FROM orders o JOIN canvases c ON c.day=o.day WHERE o.id=$1 AND o.status='paid'`, [oid])).rows[0];
+  if (!o?.image_key) return bad(res, 'ไม่พบไฟล์', 404);
+  res.type('png').attachment(`daily-paint-day${dayNumber(o.day)}-no${o.edition_no}.png`).send(await storage.get(o.image_key));
+}));
+
+// ---------- รายได้นักวาด ----------
+api.get('/me/earnings', requireAuth, requireRole('painter', 'admin'), wrap(async (req, res) => {
+  const bal = (await q(`SELECT COALESCE(SUM(amount_satang),0)::int AS b FROM ledger WHERE painter_id=$1`, [req.user.id])).rows[0].b;
+  const hist = (await q(
+    `SELECT l.amount_satang, l.kind, l.created_at, o.day FROM ledger l LEFT JOIN orders o ON o.id=l.order_id
+      WHERE l.painter_id=$1 ORDER BY l.created_at DESC LIMIT 100`, [req.user.id])).rows;
+  const payouts = (await q(`SELECT id, amount_satang, status, created_at, decided_at FROM payouts WHERE painter_id=$1 ORDER BY id DESC`, [req.user.id])).rows;
+  res.json({ balance_satang: bal, min_payout_satang: config.minPayoutSatang, history: hist, payouts });
+}));
+
+api.post('/me/payouts', requireAuth, requireRole('painter', 'admin'), wrap(async (req, res) => {
+  const amount = Math.floor(Number(req.body?.amount_satang));
+  if (!Number.isFinite(amount) || amount < config.minPayoutSatang) return bad(res, `ถอนขั้นต่ำ ${config.minPayoutSatang / 100} บาท`);
+  const out = await tx(async c => {
+    const u = (await c.query(`SELECT * FROM users WHERE id=$1 FOR UPDATE`, [req.user.id])).rows[0];
+    if (!u.promptpay_id) return { error: 'ตั้งค่าเบอร์ PromptPay ก่อนถอนเงิน' };
+    const bal = (await c.query(`SELECT COALESCE(SUM(amount_satang),0)::int AS b FROM ledger WHERE painter_id=$1`, [u.id])).rows[0].b;
+    if (amount > bal) return { error: 'ยอดเงินไม่พอ' };
+    const p = (await c.query(`INSERT INTO payouts (painter_id, amount_satang, promptpay_id) VALUES ($1,$2,$3) RETURNING *`, [u.id, amount, u.promptpay_id])).rows[0];
+    // หักยอดทันทีเพื่อกันถอนซ้ำ ถ้าผู้ดูแลปฏิเสธจะคืนให้
+    await c.query(`INSERT INTO ledger (painter_id, amount_satang, kind, payout_id) VALUES ($1,$2,'payout',$3)`, [u.id, -amount, p.id]);
+    return { payout: p };
+  });
+  if (out.error) return bad(res, out.error, 409);
+  res.json(out.payout);
+}));
+
+// ---------- ผู้ดูแล ----------
+const admin = [requireAuth, requireRole('admin')];
+
+api.get('/admin/users', ...admin, wrap(async (req, res) => {
+  res.json((await q(`SELECT id,email,display_name,role,promptpay_id,created_at FROM users ORDER BY id`)).rows);
+}));
+
+api.patch('/admin/users/:id', ...admin, wrap(async (req, res) => {
+  const role = req.body?.role;
+  if (!['buyer', 'painter', 'admin'].includes(role)) return bad(res, 'สิทธิ์ไม่ถูกต้อง');
+  const u = (await q(`UPDATE users SET role=$2 WHERE id=$1 RETURNING *`, [Number(req.params.id), role])).rows[0];
+  if (!u) return bad(res, 'ไม่พบผู้ใช้', 404);
+  res.json(publicUser(u));
+}));
+
+// ตั้งธีม/ราคา ของวันนี้หรือวันถัดไป (ก่อนปิดแคนวาส)
+api.patch('/admin/canvases/:day', ...admin, wrap(async (req, res) => {
+  const day = req.params.day;
+  if (!isDay(day)) return bad(res, 'วันที่ไม่ถูกต้อง');
+  await ensureCanvas(day);
+  const theme = req.body?.theme ? String(req.body.theme).trim().slice(0, 60) : null;
+  const price = req.body?.price_satang != null ? Math.floor(Number(req.body.price_satang)) : null;
+  if (price != null && !(price >= 2000)) return bad(res, 'ราคาต่ำสุด 20 บาท');
+  const cv = (await q(
+    `UPDATE canvases SET theme=COALESCE($2,theme), price_satang=COALESCE($3,price_satang) WHERE day=$1 AND status='open' RETURNING day, theme, price_satang`,
+    [day, theme, price])).rows[0];
+  if (!cv) return bad(res, 'แก้ได้เฉพาะแคนวาสที่ยังไม่ปิด', 409);
+  res.json(cv);
+}));
+
+api.get('/admin/payouts', ...admin, wrap(async (req, res) => {
+  res.json((await q(
+    `SELECT p.*, u.display_name, u.email FROM payouts p JOIN users u ON u.id=p.painter_id ORDER BY (p.status='requested') DESC, p.id DESC LIMIT 200`)).rows);
+}));
+
+api.post('/admin/payouts/:id/:action', ...admin, wrap(async (req, res) => {
+  const { action } = req.params;
+  if (!['paid', 'rejected'].includes(action)) return bad(res, 'คำสั่งไม่ถูกต้อง');
+  const out = await tx(async c => {
+    const p = (await c.query(`SELECT * FROM payouts WHERE id=$1 FOR UPDATE`, [Number(req.params.id)])).rows[0];
+    if (!p || p.status !== 'requested') return null;
+    await c.query(`UPDATE payouts SET status=$2, decided_at=now(), note=$3 WHERE id=$1`, [p.id, action, req.body?.note ? String(req.body.note).slice(0, 200) : null]);
+    if (action === 'rejected')
+      await c.query(`INSERT INTO ledger (painter_id, amount_satang, kind, payout_id) VALUES ($1,$2,'payout_reversal',$3)`, [p.painter_id, p.amount_satang, p.id]);
+    return { ...p, status: action };
+  });
+  if (!out) return bad(res, 'รายการนี้ดำเนินการไปแล้ว', 409);
+  res.json(out);
+}));
+
+api.get('/admin/summary', ...admin, wrap(async (req, res) => {
+  const s = (await q(`SELECT
+      (SELECT COALESCE(SUM(amount_satang),0)::int FROM orders WHERE status='paid') AS gross,
+      (SELECT COALESCE(SUM(net_satang),0)::int FROM orders WHERE status='paid') AS net,
+      (SELECT COALESCE(SUM(amount_satang),0)::int FROM platform_revenue) AS platform,
+      (SELECT COUNT(*)::int FROM orders WHERE status='paid') AS sold`)).rows[0];
+  res.json(s);
+}));
+
+// ---------- Webhook จาก Omise (ต้องได้ body ดิบ) ----------
+export const webhook = express.Router();
+webhook.post('/api/webhooks/omise', express.raw({ type: '*/*', limit: '1mb' }), wrap(async (req, res) => {
+  const raw = req.body instanceof Buffer ? req.body : Buffer.from('');
+  if (!verifyWebhookSignature(raw, req.get('Omise-Signature'), req.get('Omise-Signature-Timestamp'))) return res.status(401).end();
+  let ev;
+  try { ev = JSON.parse(raw.toString('utf8')); } catch { return res.status(400).end(); }
+  if (ev?.object !== 'event' || !ev.id) return res.status(200).end();
+  const fresh = (await q(`INSERT INTO webhook_events (id, type) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING id`, [ev.id, String(ev.key || '')])).rowCount;
+  if (fresh && String(ev.key || '').startsWith('charge.') && ev.data?.id) {
+    try {
+      // ดึง charge จาก Omise อีกครั้งเพื่อยืนยันสถานะจริง
+      await applyCharge(await retrieveCharge(ev.data.id));
+    } catch (e) {
+      await q(`DELETE FROM webhook_events WHERE id=$1`, [ev.id]); // ให้ประมวลผลใหม่ได้ถ้าส่งมาซ้ำ
+      throw e;
+    }
+  }
+  res.status(200).end();
+}));

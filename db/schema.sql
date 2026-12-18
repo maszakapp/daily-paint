@@ -1,0 +1,105 @@
+-- โครงสร้างฐานข้อมูล: เว็บเพ้นท์รวมรายวัน
+-- เงินทุกช่องเก็บเป็น "สตางค์" (จำนวนเต็ม) เพื่อเลี่ยงปัญหาทศนิยม
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- ผู้ใช้: นักวาด (painter), ผู้ซื้อ (buyer), ผู้ดูแล (admin)
+CREATE TABLE IF NOT EXISTS users (
+  id            SERIAL PRIMARY KEY,
+  email         TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  display_name  TEXT NOT NULL,
+  role          TEXT NOT NULL DEFAULT 'buyer' CHECK (role IN ('buyer','painter','admin')),
+  promptpay_id  TEXT,                 -- เบอร์/เลขบัตรสำหรับรับเงินถอน (เฉพาะนักวาด)
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- แคนวาสรายวัน
+-- open -> (เที่ยงคืน) on_sale -> (หมดเวลาขาย) closed
+CREATE TABLE IF NOT EXISTS canvases (
+  day           DATE PRIMARY KEY,
+  theme         TEXT NOT NULL,
+  palette       TEXT[] NOT NULL,       -- 8 สีของวันนั้น
+  status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','on_sale','closed')),
+  price_satang  INTEGER NOT NULL,
+  locked_at     TIMESTAMPTZ,
+  sale_ends_at  TIMESTAMPTZ,
+  image_key     TEXT,                  -- ไฟล์ภาพเต็ม 2048x2048
+  preview_key   TEXT,                  -- ไฟล์ตัวอย่าง 512x512
+  pixel_count   INTEGER NOT NULL DEFAULT 0
+);
+
+-- พิกเซลบนแคนวาส: หนึ่งช่องมีได้สีเดียว เจ้าของคือคนที่วาดล่าสุด
+CREATE TABLE IF NOT EXISTS pixels (
+  day        DATE NOT NULL REFERENCES canvases(day),
+  x          SMALLINT NOT NULL CHECK (x BETWEEN 0 AND 255),
+  y          SMALLINT NOT NULL CHECK (y BETWEEN 0 AND 255),
+  color      SMALLINT NOT NULL CHECK (color BETWEEN 0 AND 7),
+  painter_id INTEGER NOT NULL REFERENCES users(id),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (day, x, y)
+);
+CREATE INDEX IF NOT EXISTS pixels_painter_day ON pixels(day, painter_id);
+
+-- ผลงานของแต่ละคน (คำนวณตอนถ่ายภาพเที่ยงคืน แล้วไม่เปลี่ยนอีก) ใช้แบ่งรายได้
+CREATE TABLE IF NOT EXISTS contributions (
+  day         DATE NOT NULL REFERENCES canvases(day),
+  painter_id  INTEGER NOT NULL REFERENCES users(id),
+  pixel_count INTEGER NOT NULL CHECK (pixel_count > 0),
+  PRIMARY KEY (day, painter_id)
+);
+
+-- คำสั่งซื้อภาพ
+CREATE TABLE IF NOT EXISTS orders (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  day             DATE NOT NULL REFERENCES canvases(day),
+  buyer_id        INTEGER NOT NULL REFERENCES users(id),
+  amount_satang   INTEGER NOT NULL,
+  net_satang      INTEGER,             -- ยอดสุทธิหลัง Omise หักค่าธรรมเนียม
+  status          TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','failed','expired')),
+  omise_charge_id TEXT UNIQUE,
+  edition_no      INTEGER,             -- ฉบับที่ (1, 2, 3, ...) ของภาพวันนั้น
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  paid_at         TIMESTAMPTZ,
+  UNIQUE (day, edition_no)
+);
+CREATE INDEX IF NOT EXISTS orders_buyer ON orders(buyer_id);
+
+-- กันประมวลผล webhook ซ้ำ
+CREATE TABLE IF NOT EXISTS webhook_events (
+  id          TEXT PRIMARY KEY,
+  type        TEXT NOT NULL,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- บัญชีเงินของนักวาด: + รายได้, - ถอน; ยอดคงเหลือ = SUM(amount_satang)
+CREATE TABLE IF NOT EXISTS ledger (
+  id            BIGSERIAL PRIMARY KEY,
+  painter_id    INTEGER NOT NULL REFERENCES users(id),
+  amount_satang INTEGER NOT NULL,
+  kind          TEXT NOT NULL CHECK (kind IN ('earning','payout','payout_reversal')),
+  order_id      UUID REFERENCES orders(id),
+  payout_id     INTEGER,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- ออเดอร์หนึ่งจ่ายรายได้ให้นักวาดคนหนึ่งได้ครั้งเดียว
+CREATE UNIQUE INDEX IF NOT EXISTS ledger_once_per_order ON ledger(order_id, painter_id) WHERE kind = 'earning';
+
+-- รายได้ของแพลตฟอร์ม (10% + เศษสตางค์)
+CREATE TABLE IF NOT EXISTS platform_revenue (
+  order_id      UUID PRIMARY KEY REFERENCES orders(id),
+  amount_satang INTEGER NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- คำขอถอนเงิน (ผู้ดูแลโอนให้ผ่าน PromptPay แล้วกดยืนยัน)
+CREATE TABLE IF NOT EXISTS payouts (
+  id            SERIAL PRIMARY KEY,
+  painter_id    INTEGER NOT NULL REFERENCES users(id),
+  amount_satang INTEGER NOT NULL CHECK (amount_satang > 0),
+  promptpay_id  TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested','paid','rejected')),
+  note          TEXT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decided_at    TIMESTAMPTZ
+);
