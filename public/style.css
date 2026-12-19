@@ -161,8 +161,7 @@ dialog::backdrop{background:color-mix(in srgb,var(--paper) 40%,#000a);backdrop-f
 dialog h3{font-size:22px}
 .center{text-align:center;justify-items:center}
 #qr{width:260px;max-width:100%;background:#fff;border-radius:16px;padding:8px}
-.reg{display:none}
-#authF.register .reg{display:grid}
+
 .gal .feature .meta{justify-content:flex-start;gap:18px}
 
 /* เครื่องมือแบบ Aseprite */
@@ -201,3 +200,16 @@ textarea{width:100%;border:1px solid var(--hair);border-radius:12px;padding:10px
 .who span{margin-left:14px}
 .list li .u{display:flex;gap:10px;align-items:center}
 @media(max-width:760px){.me span{display:none}.me{padding:3px}}
+
+/* หน้าต่างเข้าสู่ระบบ / สมัครสมาชิก */
+#authF:not(.register) .reg{display:none!important}
+#authF small.reg{display:block}
+.authtop{display:flex;align-items:center;gap:10px}
+.atabs{flex:1;display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border-radius:14px;padding:4px}
+.atabs button{border:0;background:none;min-height:42px;border-radius:10px;font-weight:600;color:var(--mute)}
+.atabs button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
+.x{min-width:42px;min-height:42px;border:0;background:var(--soft);border-radius:12px;font-size:16px;padding:0}
+.pw{position:relative;display:block}
+.pw input{padding-right:52px}
+.eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);min-height:38px;min-width:42px;border:0;background:none;padding:0;font-size:18px;filter:grayscale(1);opacity:.7}
+.eye.on{opacity:1;filter:none}

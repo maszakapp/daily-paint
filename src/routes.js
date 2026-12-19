@@ -18,7 +18,9 @@ export const api = express.Router();
 const wrap = fn => (req, res, next) => fn(req, res, next).catch(next);
 const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
-const publicUser = u => ({ id: u.id, email: u.email, display_name: u.display_name, role: u.role, promptpay_id: u.promptpay_id, avatar_ver: u.avatar ? u.avatar_ver : 0 });
+const publicUser = u => ({ id: u.id, email: u.email, display_name: u.display_name, role: u.role, promptpay_id: u.promptpay_id, avatar_ver: u.avatar ? u.avatar_ver : 0,
+  name_next_change: u.name_changed_at ? new Date(new Date(u.name_changed_at).getTime() + NAME_DAYS * 864e5).toISOString() : null });
+const NAME_DAYS = 30;
 
 // ถ้าอีเมลอยู่ใน ADMIN_EMAILS ให้เป็นผู้ดูแลอัตโนมัติ
 async function promoteIfListed(u) {
@@ -30,10 +32,10 @@ async function promoteIfListed(u) {
 
 // ---------- บัญชีผู้ใช้ ----------
 api.post('/auth/register', rateLimit({ name: 'register', max: 10, windowMs: 3600e3 }), wrap(async (req, res) => {
-  const { email, password, display_name } = req.body || {};
+  const { email, password } = req.body || {};
   if (typeof email !== 'string' || !/^\S+@\S+\.\S+$/.test(email)) return bad(res, 'อีเมลไม่ถูกต้อง');
   if (typeof password !== 'string' || password.length < 8) return bad(res, 'รหัสผ่านต้องยาวอย่างน้อย 8 ตัว');
-  const name = String(display_name || email.split('@')[0]).trim().slice(0, 40);
+  const name = email.split('@')[0].trim().slice(0, 40);
   const hash = await bcrypt.hash(password, 10);
   // คนแรกที่สมัครเป็นผู้ดูแลระบบ
   const first = (await q(`SELECT COUNT(*)::int AS n FROM users`)).rows[0].n === 0;
@@ -74,10 +76,15 @@ api.get('/me', requireAuth, wrap(async (req, res) => {
 
 api.patch('/me', requireAuth, wrap(async (req, res) => {
   const { display_name, promptpay_id } = req.body || {};
-  const u = (await q(
-    `UPDATE users SET display_name=COALESCE($2,display_name), promptpay_id=COALESCE($3,promptpay_id) WHERE id=$1 RETURNING *`,
-    [req.user.id, display_name ? String(display_name).trim().slice(0, 40) : null, promptpay_id ? String(promptpay_id).replace(/\D/g, '').slice(0, 15) : null],
-  )).rows[0];
+  let u = (await q(`SELECT * FROM users WHERE id=$1`, [req.user.id])).rows[0];
+  const name = display_name != null ? String(display_name).trim().replace(/\s+/g, ' ').slice(0, 40) : null;
+  if (name !== null && name !== u.display_name) {
+    if (!name) return bad(res, 'ชื่อห้ามว่าง');
+    // เปลี่ยนชื่อได้ 30 วันครั้ง (ผู้ดูแลเปลี่ยนให้ได้เสมอผ่านฐานข้อมูล)
+    if (u.name_changed_at && Date.now() - new Date(u.name_changed_at) < NAME_DAYS * 864e5) return bad(res, 'เปลี่ยนชื่อได้ 30 วันครั้ง', 409);
+    u = (await q(`UPDATE users SET display_name=$2, name_changed_at=now() WHERE id=$1 RETURNING *`, [u.id, name])).rows[0];
+  }
+  if (promptpay_id) u = (await q(`UPDATE users SET promptpay_id=$2 WHERE id=$1 RETURNING *`, [u.id, String(promptpay_id).replace(/\D/g, '').slice(0, 15)])).rows[0];
   res.json({ user: publicUser(u) });
 }));
 

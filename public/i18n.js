@@ -5,6 +5,7 @@ const D = {
   'nav.paint': ['วาด', 'Paint'], 'nav.shop': ['ร้านภาพ', 'Shop'], 'nav.library': ['คลังภาพของฉัน', 'My library'],
   'nav.earnings': ['รายได้', 'Earnings'], 'nav.admin': ['ผู้ดูแล', 'Admin'],
   'auth.login': ['เข้าสู่ระบบ', 'Log in'], 'auth.logout': ['ออกจากระบบ', 'Log out'], 'auth.register': ['สมัครสมาชิก', 'Sign up'],
+  'auth.regHint': ['สมัครฟรี ใช้แค่อีเมลกับรหัสผ่าน ชื่อที่แสดงจะตั้งจากอีเมลให้อัตโนมัติ', 'Free — just an email and a password. Your display name is taken from your email.'], 'auth.passHint': ['อย่างน้อย 8 ตัว', 'At least 8 characters'], 'auth.show': ['แสดงรหัสผ่าน', 'Show password'],
   'auth.toReg': ['ยังไม่มีบัญชี? สมัครสมาชิก', 'No account yet? Sign up'], 'auth.toLogin': ['มีบัญชีแล้ว? เข้าสู่ระบบ', 'Have an account? Log in'],
   'auth.name': ['ชื่อที่แสดง (ไม่บังคับ)', 'Display name (optional)'], 'auth.namePh': ['เว้นว่าง = ใช้ชื่อจากอีเมล', 'Leave empty to use your email name'], 'auth.email': ['อีเมล', 'Email'], 'auth.pass': ['รหัสผ่าน', 'Password'],
   'auth.loggedOut': ['ออกจากระบบแล้ว', 'Logged out'], 'auth.welcome': ['ยินดีต้อนรับ {n}', 'Welcome, {n}'],
@@ -44,7 +45,7 @@ const D = {
   'nav.settings': ['ตั้งค่า', 'Settings'], 'set.title': ['ตั้งค่า', 'Settings'], 'set.profile': ['โปรไฟล์', 'Profile'],
   'set.upload': ['อัปโหลดรูปโปรไฟล์', 'Upload profile picture'], 'set.remove': ['ใช้รูปพิกเซลอัตโนมัติแทน', 'Use the automatic pixel avatar'],
   'set.avHint': ['PNG / JPG / GIF ไม่เกิน 1.5 MB ระบบจะย่อเป็น 128×128', 'PNG / JPG / GIF up to 1.5 MB, resized to 128×128'],
-  'set.name': ['ชื่อที่แสดง', 'Display name'], 'set.password': ['เปลี่ยนรหัสผ่าน', 'Change password'],
+  'set.name': ['ชื่อที่แสดง', 'Display name'], 'set.nameRule': ['เปลี่ยนชื่อได้ 30 วันครั้ง', 'You can change your name once every 30 days'], 'set.nameNext': ['เปลี่ยนชื่อได้อีกครั้งวันที่ {n}', 'You can change your name again on {n}'], 'set.password': ['เปลี่ยนรหัสผ่าน', 'Change password'],
   'set.pwCur': ['รหัสผ่านปัจจุบัน', 'Current password'], 'set.pwNew': ['รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)', 'New password (at least 8 characters)'],
   'set.pwGo': ['เปลี่ยนรหัสผ่าน', 'Change password'], 'set.saved': ['บันทึกแล้ว', 'Saved'], 'set.pwOk': ['เปลี่ยนรหัสผ่านแล้ว', 'Password changed'],
   'set.avOk': ['อัปเดตรูปโปรไฟล์แล้ว', 'Profile picture updated'], 'set.avBig': ['รูปใหญ่เกินไป (สูงสุด 1.5 MB)', 'Image too large (max 1.5 MB)'],
@@ -112,7 +113,7 @@ const ERR = {
   'ส่งพิกเซลมากเกินไปในครั้งเดียว': 'Too many pixels in one save', 'อีเมลนี้มีบัญชีแล้ว': 'This email already has an account',
   'อีเมลหรือรหัสผ่านไม่ถูกต้อง': 'Wrong email or password', 'อีเมลไม่ถูกต้อง': 'Invalid email', 'แก้ได้เฉพาะแคนวาสที่ยังไม่ปิด': 'Only open canvases can be changed', 'เปลี่ยนจานสีได้เฉพาะแคนวาสที่ยังไม่มีใครวาด': 'The palette can only change before anyone paints',
   'แคนวาสวันนี้ปิดแล้ว': "Today's canvas is closed", 'โทเคนไม่ถูกต้องหรือหมดอายุ': 'Your session expired. Please log in again.', 'ไม่พบคำสั่งซื้อ': 'Order not found',
-  'ไม่พบบัญชีนี้แล้ว': 'Account not found', 'ไม่พบผู้ใช้': 'User not found', 'ไม่พบไฟล์': 'File not found', 'ไม่มีสิทธิ์ทำรายการนี้': "You don't have permission for this", 'ไฟล์รูปไม่ถูกต้อง': 'Invalid image file', 'รูปใหญ่เกินไป (สูงสุด 1.5 MB)': 'Image too large (max 1.5 MB)', 'รหัสผ่านปัจจุบันไม่ถูกต้อง': 'Current password is wrong',
+  'ไม่พบบัญชีนี้แล้ว': 'Account not found', 'ไม่พบผู้ใช้': 'User not found', 'ไม่พบไฟล์': 'File not found', 'ไม่มีสิทธิ์ทำรายการนี้': "You don't have permission for this", 'ไฟล์รูปไม่ถูกต้อง': 'Invalid image file', 'รูปใหญ่เกินไป (สูงสุด 1.5 MB)': 'Image too large (max 1.5 MB)', 'รหัสผ่านปัจจุบันไม่ถูกต้อง': 'Current password is wrong', 'เปลี่ยนชื่อได้ 30 วันครั้ง': 'You can change your name once every 30 days',
   'เซิร์ฟเวอร์ขัดข้อง ลองใหม่อีกครั้ง': 'Server error. Please try again.', 'เกิดข้อผิดพลาด': 'Something went wrong', 'ทำรายการถี่เกินไป รอสักครู่แล้วลองใหม่': 'Too many requests. Please wait a moment and try again.', 'ใส่รหัสผิดหลายครั้ง รอ 15 นาทีแล้วลองใหม่': 'Too many wrong passwords. Please wait 15 minutes and try again.',
 };
 

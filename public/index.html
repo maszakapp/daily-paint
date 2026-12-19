@@ -166,6 +166,7 @@
       </div>
       <form id="nameF" class="stack-f" style="margin-top:18px">
         <label><span data-i18n="set.name">ชื่อที่แสดง</span><input id="nameIn" maxlength="40" required></label>
+        <p class="lbl" id="nameRule"></p>
         <p class="lbl"><span data-i18n="auth.email">อีเมล</span>: <span id="setEmail"></span></p>
         <button data-i18n="save">บันทึก</button>
       </form>
@@ -203,16 +204,22 @@
 </section>
 
 <!-- ============ หน้าต่าง ============ -->
-<dialog id="authD">
+<dialog id="authD" aria-labelledby="tabLogin">
   <form method="dialog" id="authF" class="stack-f">
-    <h3 id="authT" data-i18n="auth.login">เข้าสู่ระบบ</h3>
-    
-    <label><span data-i18n="auth.email">อีเมล</span><input id="aEmail" type="email" required autocomplete="email"></label>
-    <label><span data-i18n="auth.pass">รหัสผ่าน</span><input id="aPass" type="password" required minlength="8" autocomplete="current-password"></label>
-    <label class="reg"><span data-i18n="auth.name">ชื่อที่แสดง (ไม่บังคับ)</span><input id="aName" maxlength="40" autocomplete="nickname" data-i18n-ph="auth.namePh"></label>
+    <div class="authtop">
+      <div class="atabs" role="tablist">
+        <button type="button" role="tab" id="tabLogin" class="on" aria-selected="true" data-i18n="auth.login">เข้าสู่ระบบ</button>
+        <button type="button" role="tab" id="tabReg" aria-selected="false" data-i18n="auth.register">สมัครสมาชิก</button>
+      </div>
+      <button type="button" class="x" data-close data-i18n-aria="close" aria-label="ปิด">✕</button>
+    </div>
+    <p class="lbl reg" data-i18n="auth.regHint">สมัครฟรี ใช้แค่อีเมลกับรหัสผ่าน ชื่อที่แสดงจะตั้งจากอีเมลให้อัตโนมัติ</p>
+    <label><span data-i18n="auth.email">อีเมล</span><input id="aEmail" type="email" required autocomplete="email" inputmode="email" autocapitalize="off"></label>
+    <label><span data-i18n="auth.pass">รหัสผ่าน</span>
+      <span class="pw"><input id="aPass" type="password" required minlength="8" autocomplete="current-password"><button type="button" id="aEye" class="eye" data-i18n-aria="auth.show" aria-label="แสดงรหัสผ่าน">👁</button></span>
+      <small class="lbl reg" data-i18n="auth.passHint">อย่างน้อย 8 ตัว</small>
+    </label>
     <button id="aGo" class="big" data-i18n="auth.login">เข้าสู่ระบบ</button>
-    <button type="button" id="aSwitch" class="link" data-i18n="auth.toReg">ยังไม่มีบัญชี? สมัครสมาชิก</button>
-    <button type="button" class="link" data-close data-i18n="close">ปิด</button>
   </form>
 </dialog>
 

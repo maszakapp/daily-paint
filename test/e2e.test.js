@@ -90,7 +90,7 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
     await tick(Date.now() + 864e5);
     const list = (await call('/api/canvases')).data;
     assert.equal(list[0].status, 'on_sale');
-    assert.deepEqual(list[0].contributors.map(c => [c.display_name, c.pixel_count]), [['เอ', 25], ['บี', 20]]);
+    assert.deepEqual(list[0].contributors.map(c => [c.display_name, c.pixel_count]), [['a', 25], ['b', 20]]);
     const prev = await call(list[0].preview_url.replace(/^https?:\/\/[^/]+/, ''));
     assert.equal(prev.ct, 'image/png');
 
@@ -135,6 +135,11 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
     assert.equal((await call('/api/me', { token: dlTok })).status, 401);
     // คนอื่นดูออเดอร์ไม่ได้
     assert.equal((await call('/api/orders/' + buy.order_id, { token: a.token })).status, 404);
+
+    // ชื่อมาจากอีเมล; เปลี่ยนได้ครั้งเดียวใน 30 วัน
+    assert.equal(a.user.display_name, 'a');
+    assert.equal((await call('/api/me', { method: 'PATCH', token: a.token, body: { display_name: 'มายด์' } })).data.user.display_name, 'มายด์');
+    assert.equal((await call('/api/me', { method: 'PATCH', token: a.token, body: { display_name: 'อีกชื่อ' } })).status, 409);
 
     // ถอนเงิน: ต้องตั้ง PromptPay ก่อน, ถอนเกินยอดไม่ได้, ปฏิเสธแล้วยอดคืน
     assert.equal((await call('/api/me/payouts', { method: 'POST', token: a.token, body: { amount_satang: 2000 } })).status, 409);

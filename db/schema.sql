@@ -117,3 +117,6 @@ CREATE TABLE IF NOT EXISTS app_settings (
 -- รูปโปรไฟล์ (เก็บในฐานข้อมูล ขนาดเล็ก 128x128 เพื่อไม่หายตอน deploy ใหม่)
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar BYTEA;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_ver INTEGER NOT NULL DEFAULT 0;
+
+-- เปลี่ยนชื่อที่แสดงได้ 30 วันครั้ง
+ALTER TABLE users ADD COLUMN IF NOT EXISTS name_changed_at TIMESTAMPTZ;

@@ -54,19 +54,21 @@ function setAuth(data) {
 let regMode = false;
 function setRegMode(on) {
   regMode = on; $('authF').classList.toggle('register', regMode);
-  for (const id of ['authT', 'aGo']) $(id).dataset.i18n = regMode ? 'auth.register' : 'auth.login';
-  $('aSwitch').dataset.i18n = regMode ? 'auth.toLogin' : 'auth.toReg';
-  I18N.apply($('authD'));
-  $('aPass').autocomplete = regMode ? 'new-password' : 'current-password';
+  $('tabLogin').classList.toggle('on', !on); $('tabReg').classList.toggle('on', on);
+  $('tabLogin').setAttribute('aria-selected', String(!on)); $('tabReg').setAttribute('aria-selected', String(on));
+  $('aGo').dataset.i18n = on ? 'auth.register' : 'auth.login'; $('aGo').textContent = t($('aGo').dataset.i18n);
+  $('aPass').autocomplete = on ? 'new-password' : 'current-password';
 }
 // เปิดหน้าต่างทุกครั้งให้เริ่มที่ "เข้าสู่ระบบ"
 $('authBtn').onclick = () => { if (me) { setAuth(null); toast(t('auth.loggedOut')); route(); } else { setRegMode(false); $('authD').showModal(); } };
-$('aSwitch').onclick = () => setRegMode(!regMode);
+$('tabLogin').onclick = () => setRegMode(false);
+$('tabReg').onclick = () => setRegMode(true);
+$('aEye').onclick = () => { const show = $('aPass').type === 'password'; $('aPass').type = show ? 'text' : 'password'; $('aEye').classList.toggle('on', show); };
 $('authF').onsubmit = async e => {
   e.preventDefault();
   try {
-    const d = await api(regMode ? '/auth/register' : '/auth/login', { method: 'POST', body: { email: $('aEmail').value, password: $('aPass').value, display_name: $('aName').value } });
-    setAuth(d); $('authD').close(); $('aPass').value = ''; toast(t('auth.welcome', d.user.display_name)); route();
+    const d = await api(regMode ? '/auth/register' : '/auth/login', { method: 'POST', body: { email: $('aEmail').value, password: $('aPass').value } });
+    setAuth(d); $('authD').close(); $('aPass').value = ''; $('aPass').type = 'password'; $('aEye').classList.remove('on'); toast(t('auth.welcome', d.user.display_name)); route();
   } catch (er) { toast(er.message, true); }
 };
 const needLogin = () => { if (!me) { setRegMode(false); $('authD').showModal(); return true; } return false; };
@@ -761,6 +763,9 @@ function showSettings() {
   if (!me) { needLogin(); return; }
   $('setAv').src = avatarURL(me.id, me.avatar_ver);
   $('nameIn').value = me.display_name; $('setEmail').textContent = me.email;
+  const next = me.name_next_change && new Date(me.name_next_change) > new Date() ? new Date(me.name_next_change) : null;
+  $('nameIn').disabled = !!next; $('nameF').querySelector('button').disabled = !!next;
+  $('nameRule').textContent = next ? t('set.nameNext', next.toLocaleDateString(L(), { day: 'numeric', month: 'long', year: 'numeric' })) : t('set.nameRule');
 }
 function applyMe(u) { me = u; setAuth({ user: u }); showSettings(); }
 $('nameF').onsubmit = async e => { e.preventDefault(); try { applyMe((await api('/me', { method: 'PATCH', body: { display_name: $('nameIn').value } })).user); toast(t('set.saved')); } catch (er) { toast(er.message, true); } };
