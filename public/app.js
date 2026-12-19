@@ -766,14 +766,14 @@ async function showShop() {
         <div><span class="tag">DAY ${c.number} · ${esc(t('shop.onSale'))}</span><h4>${esc(themeOf(c))}</h4>
         <div class="meta mute" style="margin:0 0 6px"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
         <div class="who mute" style="margin:0 0 18px">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
-        <button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button>${launchTag(c, 'margin-top:10px')}${replayBtn(c)}<div class="palx lbl">${palLinks(c.day)}</div></div></div>`;
+        <button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button>${launchTag(c, 'margin-top:10px')}${licLine()}${replayBtn(c)}<div class="palx lbl">${palLinks(c.day)}</div></div>${mockRow(c)}</div>`;
       return `<div class="card">${protImg(c)}
         <h4>DAY ${c.number} · ${esc(themeOf(c))}</h4>
         <div class="meta mute"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
         <div class="who mute">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
         ${replayBtn(c)}
         <div class="palx lbl">${palLinks(c.day)}</div>
-        ${onSale ? `<button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button>${launchTag(c)}` : '<div class="mute">' + t('shop.closed') + '</div>'}</div>`;
+        ${onSale ? `<button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button>${launchTag(c)}${licLine()}` : '<div class="mute">' + t('shop.closed') + '</div>'}${mockRow(c)}</div>`;
     }).join('');
     drawProtected(L);
   } catch (e) { L.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
@@ -792,15 +792,74 @@ const protIO = 'IntersectionObserver' in window ? new IntersectionObserver(es =>
 function drawProtected(root) {
   root.querySelectorAll('canvas.prot[data-day]').forEach(el => (protIO ? protIO.observe(el) : paintProt(el)));
 }
+// โหลดภาพตัวอย่าง (มีลายน้ำ) ครั้งเดียวต่อแคนวาส ใช้ทั้งภาพหลักและภาพจำลองสินค้า
+const previewBmp = new Map();
+const loadPreview = day => {
+  if (!previewBmp.has(day)) previewBmp.set(day, fetch(`/api/canvases/${encodeURIComponent(day)}/preview.png`).then(r => r.blob()).then(b => createImageBitmap(b)));
+  return previewBmp.get(day);
+};
 async function paintProt(el) {
   const day = el.dataset.day; if (!day) return;
   try {
-    const blob = await (await fetch(`/api/canvases/${encodeURIComponent(day)}/preview.png`)).blob();
-    const bmp = await createImageBitmap(blob);
+    const bmp = await loadPreview(day);
     const g = el.getContext('2d'); g.imageSmoothingEnabled = false;
-    g.drawImage(bmp, 0, 0, el.width, el.height);
+    if (el.dataset.mock) drawMock(g, el.dataset.mock, bmp, el.width, el.height);
+    else g.drawImage(bmp, 0, 0, el.width, el.height);
     el.removeAttribute('data-day');
   } catch { /* โหลดไม่ได้ก็เว้นว่างไว้ */ }
+}
+
+// ===== ภาพจำลองสินค้า: วาดรูปทรงเองบน canvas แล้ววางภาพตัวอย่างมีลายน้ำลงไป (ไม่ใช่ไฟล์เต็ม) =====
+const MOCKS = ['mug', 'tee', 'poster', 'phone', 'tote'];
+function mockRow(c) {
+  if (!c.preview_url) return '';
+  return `<div class="mocks" role="list" aria-label="${esc(t('mock.title'))}">${MOCKS.map(m =>
+    `<figure role="listitem"><canvas class="prot mock" width="240" height="240" data-day="${esc(c.day)}" data-mock="${m}" role="img" aria-label="${esc(t('mock.' + m))}"></canvas><figcaption>${esc(t('mock.' + m))}</figcaption></figure>`).join('')}</div>`;
+}
+const licLine = () => `<div class="lic mute">${esc(t('shop.licence'))} <a href="/terms#licence">${esc(t('shop.licenceMore'))}</a></div>`;
+function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function art(g, bmp, x, y, w, h, crop = false) {
+  // crop = ตัดให้เต็มกรอบ (มือถือ) ไม่งั้นวางทั้งภาพตรงกลาง
+  g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.imageSmoothingEnabled = false;
+  if (crop) { const s = Math.max(w, h); g.drawImage(bmp, x + (w - s) / 2, y + (h - s) / 2, s, s); }
+  else { const s = Math.min(w, h); g.drawImage(bmp, x + (w - s) / 2, y + (h - s) / 2, s, s); }
+  g.restore();
+}
+function drawMock(g, kind, bmp, W, H) {
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = '#efece6'; g.fillRect(0, 0, W, H);
+  g.lineJoin = 'round';
+  if (kind === 'mug') {
+    g.strokeStyle = '#d9d4cb'; g.lineWidth = 16; g.beginPath(); g.arc(178, 122, 30, -Math.PI / 2, Math.PI / 2); g.stroke();
+    g.fillStyle = '#ffffff'; rrect(g, 48, 58, 128, 140, 14); g.fill();
+    g.fillStyle = '#e8e4dd'; g.beginPath(); g.ellipse(112, 60, 64, 9, 0, 0, Math.PI * 2); g.fill();
+    art(g, bmp, 68, 84, 88, 88);
+    g.fillStyle = 'rgba(0,0,0,.06)'; g.fillRect(150, 66, 26, 128);
+  } else if (kind === 'tee') {
+    g.fillStyle = '#ffffff'; g.strokeStyle = '#d9d4cb'; g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(86, 36); g.quadraticCurveTo(120, 56, 154, 36); g.lineTo(206, 62); g.lineTo(190, 104); g.lineTo(168, 94);
+    g.lineTo(168, 210); g.lineTo(72, 210); g.lineTo(72, 94); g.lineTo(50, 104); g.lineTo(34, 62); g.closePath();
+    g.fill(); g.stroke();
+    art(g, bmp, 88, 76, 64, 64);
+  } else if (kind === 'poster') {
+    g.fillStyle = '#dfe6e3'; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(58, 34, 132, 168);
+    g.fillStyle = '#2b2b2b'; g.fillRect(52, 28, 132, 168);
+    g.fillStyle = '#fbfaf7'; g.fillRect(60, 36, 116, 152);
+    art(g, bmp, 72, 56, 92, 92);
+    g.fillStyle = '#c9c2b6'; g.fillRect(0, 212, W, 28);
+  } else if (kind === 'phone') {
+    g.fillStyle = '#1b1b1d'; rrect(g, 72, 14, 96, 212, 18); g.fill();
+    g.save(); rrect(g, 78, 20, 84, 200, 13); g.clip(); art(g, bmp, 78, 20, 84, 200, true); g.restore();
+    g.fillStyle = '#1b1b1d'; rrect(g, 106, 26, 28, 8, 4); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.font = '600 18px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('9:41', 120, 62);
+  } else if (kind === 'tote') {
+    g.strokeStyle = '#cdbf9f'; g.lineWidth = 8; g.beginPath(); g.arc(98, 74, 22, Math.PI, 0); g.stroke(); g.beginPath(); g.arc(142, 74, 22, Math.PI, 0); g.stroke();
+    g.fillStyle = '#e9dfc7'; g.fillRect(52, 72, 136, 150);
+    g.fillStyle = 'rgba(0,0,0,.05)'; g.fillRect(52, 72, 136, 8);
+    art(g, bmp, 76, 100, 88, 88);
+  }
 }
 // คลิกขวา ลากภาพ เลือกข้อความ และกดค้างบนมือถือ (Android เปิดเมนูผ่าน contextmenu, iOS ปิดด้วย CSS)
 for (const ev of ['contextmenu', 'dragstart', 'selectstart']) document.addEventListener(ev, e => { if (e.target.closest?.('.prot')) e.preventDefault(); });
