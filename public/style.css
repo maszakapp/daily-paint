@@ -166,7 +166,7 @@ dialog h3{font-size:22px}
 #m3dCv{width:100%;aspect-ratio:1;display:block;border-radius:14px;background:#efece6;touch-action:none;cursor:grab}
 #m3dCv:active{cursor:grabbing}
 .m3d-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
-.m3d-tabs button[aria-selected="true"]{background:var(--ink,#1b1b1d);color:#fff}
+.m3d-tabs button[aria-selected="true"]{background:var(--ink,#1b1b1d);color:var(--paper,#fff);border-color:var(--ink,#1b1b1d)}
 .mocks canvas.m3d{cursor:pointer}
 #replayCv{width:100%;aspect-ratio:1;image-rendering:pixelated;border-radius:14px;display:block}
 #replayPos{width:100%}
