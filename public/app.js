@@ -2,7 +2,10 @@
 (() => {
 const $ = id => document.getElementById(id);
 const W = 256;
-const baht = s => '฿' + (s / 100).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const t = (k, v) => I18N.t(k, v);
+const L = () => I18N.locale();
+const themeOf = c => (I18N.lang === 'en' && c.theme_en) ? c.theme_en : c.theme;
+const baht = s => '฿' + (s / 100).toLocaleString(I18N.locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 
 // ---------- API ----------
@@ -15,7 +18,7 @@ async function api(path, opts = {}) {
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && token && !path.startsWith('/auth')) { setAuth(null); }
-  if (!res.ok) throw new Error(data.error || 'เกิดข้อผิดพลาด');
+  if (!res.ok) throw new Error(I18N.err(data.error) || t('err'));
   return data;
 }
 let tt;
@@ -25,24 +28,25 @@ function setAuth(data) {
   if (data) { token = data.token || token; me = data.user; localStorage.setItem('token', token); }
   else { token = null; me = null; localStorage.removeItem('token'); }
   document.body.className = me ? me.role : '';
-  $('authBtn').textContent = me ? 'ออกจากระบบ (' + me.display_name + ')' : 'เข้าสู่ระบบ';
+  $('authBtn').textContent = me ? t('auth.logout') + ' (' + me.display_name + ')' : t('auth.login');
   stats();
 }
 
 // ---------- เข้าสู่ระบบ ----------
 let regMode = false;
-$('authBtn').onclick = () => { if (me) { setAuth(null); toast('ออกจากระบบแล้ว'); route(); } else $('authD').showModal(); };
+$('authBtn').onclick = () => { if (me) { setAuth(null); toast(t('auth.loggedOut')); route(); } else $('authD').showModal(); };
 $('aSwitch').onclick = () => {
   regMode = !regMode; $('authF').classList.toggle('register', regMode);
-  $('authT').textContent = $('aGo').textContent = regMode ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ';
-  $('aSwitch').textContent = regMode ? 'มีบัญชีแล้ว? เข้าสู่ระบบ' : 'ยังไม่มีบัญชี? สมัครสมาชิก';
+  for (const id of ['authT', 'aGo']) $(id).dataset.i18n = regMode ? 'auth.register' : 'auth.login';
+  $('aSwitch').dataset.i18n = regMode ? 'auth.toLogin' : 'auth.toReg';
+  I18N.apply($('authD'));
   $('aPass').autocomplete = regMode ? 'new-password' : 'current-password';
 };
 $('authF').onsubmit = async e => {
   e.preventDefault();
   try {
     const d = await api(regMode ? '/auth/register' : '/auth/login', { method: 'POST', body: { email: $('aEmail').value, password: $('aPass').value, display_name: $('aName').value } });
-    setAuth(d); $('authD').close(); $('aPass').value = ''; toast('ยินดีต้อนรับ ' + d.user.display_name); route();
+    setAuth(d); $('authD').close(); $('aPass').value = ''; toast(t('auth.welcome', d.user.display_name)); route();
   } catch (er) { toast(er.message, true); }
 };
 const needLogin = () => { if (!me) { $('authD').showModal(); return true; } return false; };
@@ -76,9 +80,9 @@ async function loadCanvas() {
     server = new Map(d.pixels.map(([n, p]) => [n >> 3, { c: n & 7, p }]));
     if (firstDay) { pending = new Map(); undoS = []; redoS = []; renderPal(); }
     $('dayNo').textContent = 'DAY ' + d.number;
-    $('themeH').textContent = d.theme;
+    $('themeH').removeAttribute('data-i18n'); $('themeH').textContent = themeOf(d);
     draw();
-  } catch (e) { toast('โหลดแคนวาสไม่สำเร็จ: ' + e.message, true); }
+  } catch (e) { toast(t('paint.loadFail', e.message), true); }
 }
 
 function ownerAt(i) {
@@ -115,10 +119,10 @@ function stats() {
   $('used').textContent = n.toLocaleString(); $('limit').textContent = lim.toLocaleString();
   $('meter').style.width = Math.min(100, n / lim * 100) + '%';
   const ch = pending.size;
-  $('pendingTx').textContent = ch ? `มี ${ch.toLocaleString()} จุดที่ยังไม่บันทึก` : 'ยังไม่มีการเปลี่ยนแปลง';
+  $('pendingTx').textContent = ch ? t('paint.pending', ch.toLocaleString()) : t('paint.noChanges');
   const canPaint = me && (me.role === 'painter' || me.role === 'admin') && canvas.status === 'open';
   $('save').disabled = !ch || !canPaint;
-  $('save').textContent = !me ? 'เข้าสู่ระบบเพื่อวาด' : !canPaint ? 'ต้องเป็นนักวาดจึงจะบันทึกได้' : 'บันทึกลงแคนวาส';
+  $('save').textContent = !me ? t('paint.loginToPaint') : !canPaint ? t('paint.needPainter') : t('paint.save');
   renderPainters();
 }
 function renderPainters() {
@@ -126,13 +130,13 @@ function renderPainters() {
   for (const [i] of server) { const o = ownerAt(i); if (o != null) cnt.set(o, (cnt.get(o) || 0) + 1); }
   for (const [i, c] of pending) if (c >= 0 && !server.has(i)) cnt.set(me.id, (cnt.get(me.id) || 0) + 1);
   const rows = [...cnt].sort((a, b) => b[1] - a[1]), tot = rows.reduce((s, r) => s + r[1], 0) || 1;
-  const nm = id => id === me?.id ? 'คุณ' : (canvas.painters?.[id] || 'นักวาด');
+  const nm = id => id === me?.id ? t('paint.you') : (canvas.painters?.[id] || t('paint.painter'));
   $('painters').innerHTML = rows.length
-    ? '<b>นักวาดวันนี้</b>' + rows.map(([id, n]) => `<div class="row"><span style="flex:1">${esc(nm(id))}<i style="width:${n / rows[0][1] * 100}%"></i></span><span class="mute">${n.toLocaleString()} · ${(n / tot * 100).toFixed(1)}%</span></div>`).join('')
-    : '<span class="mute">ยังไม่มีใครวาดวันนี้</span>';
+    ? '<b>' + t('paint.painters') + '</b>' + rows.map(([id, n]) => `<div class="row"><span style="flex:1">${esc(nm(id))}<i style="width:${n / rows[0][1] * 100}%"></i></span><span class="mute">${n.toLocaleString()} · ${(n / tot * 100).toFixed(1)}%</span></div>`).join('')
+    : '<span class="mute">' + t('paint.nobody') + '</span>';
 }
 function renderPal() {
-  $('pal').innerHTML = canvas.palette.map((h, i) => `<button role="radio" aria-checked="${i === color}" aria-label="สีที่ ${i + 1}" title="สีที่ ${i + 1} (ปุ่ม ${i + 1})" data-c="${i}" class="${i === color ? 'on' : ''}" style="background:${esc(h)}"></button>`).join('');
+  $('pal').innerHTML = canvas.palette.map((h, i) => `<button role="radio" aria-checked="${i === color}" aria-label="${esc(t('paint.color', i + 1))}" title="${esc(t('paint.colorT', i + 1))}" data-c="${i}" class="${i === color ? 'on' : ''}" style="background:${esc(h)}"></button>`).join('');
 }
 function setColor(i) { color = i; renderPal(); if (tool !== 'brush') setTool('brush'); }
 $('pal').onclick = e => { const b = e.target.closest('button'); if (b) setColor(+b.dataset.c); };
@@ -184,7 +188,7 @@ function paintAt(x, y, erase) {
   if (cur === color && mine) return;
   const lim = canvas.limit || 10000;
   const adds = !mine || cur === null;
-  if (adds && usedCount() >= lim) { if (Date.now() - limitWarn > 3000) { limitWarn = Date.now(); toast('พิกเซลวันนี้ครบโควตาแล้ว ลบของตัวเองเพื่อย้ายตำแหน่งได้', true); } return; }
+  if (adds && usedCount() >= lim) { if (Date.now() - limitWarn > 3000) { limitWarn = Date.now(); toast(t('paint.quota'), true); } return; }
   // ถ้าเปลี่ยนกลับเป็นสีเดิมของตัวเองบนเซิร์ฟเวอร์ ก็ไม่ต้องส่ง
   const sv = server.get(i);
   change(i, sv && sv.p === me.id && sv.c === color ? undefined : color);
@@ -199,8 +203,8 @@ cv.addEventListener('pointerdown', e => {
   const [x, y] = cell(e);
   if (tool === 'pick') { const c = colorAt(y * W + x); if (c !== null) setColor(c); return; }
   if (needLogin()) return;
-  if (me.role !== 'painter' && me.role !== 'admin') { toast('บัญชีนี้ยังไม่ใช่นักวาด ให้ผู้ดูแลตั้งสิทธิ์ให้ก่อน', true); return; }
-  if (canvas.status !== 'open') { toast('แคนวาสนี้ปิดแล้ว', true); return; }
+  if (me.role !== 'painter' && me.role !== 'admin') { toast(t('paint.notPainter'), true); return; }
+  if (canvas.status !== 'open') { toast(t('paint.closed'), true); return; }
   e.preventDefault(); cv.setPointerCapture(e.pointerId);
   erasing = tool === 'erase' || e.button === 2; stroke = []; last = [x, y]; dab(x, y, erasing); draw();
 });
@@ -209,7 +213,7 @@ cv.addEventListener('pointermove', e => {
   if (panning) { const st = $('stage'); st.scrollLeft = panning.l - (e.clientX - panning.x); st.scrollTop = panning.t - (e.clientY - panning.y); return; }
   if (x >= 0 && y >= 0 && x < W && y < W) {
     const o = ownerAt(y * W + x);
-    $('hover').textContent = `x ${x}, y ${y}` + (o != null ? ' · วาดโดย ' + (o === me?.id ? 'คุณ' : (canvas?.painters?.[o] || 'นักวาด')) : '');
+    $('hover').textContent = `x ${x}, y ${y}` + (o != null ? ' · ' + t('paint.by') + ' ' + (o === me?.id ? t('paint.you') : (canvas?.painters?.[o] || t('paint.painter'))) : '');
   }
   if (!stroke) return; line(...last, x, y, erasing); last = [x, y]; draw();
 });
@@ -247,11 +251,11 @@ $('mineOnly').onchange = e => { mineOnly = e.target.checked; draw(); };
 $('save').onclick = async () => {
   const set = [], erase = [];
   for (const [i, c] of pending) (c >= 0 ? set : erase).push(c >= 0 ? [i % W, i >> 8, c] : [i % W, i >> 8]);
-  $('save').disabled = true; $('save').textContent = 'กำลังบันทึก…';
+  $('save').disabled = true; $('save').textContent = t('paint.saving');
   try {
     const r = await api('/canvas/today/pixels', { method: 'POST', body: { set, erase } });
     pending = new Map(); undoS = []; redoS = [];
-    await loadCanvas(); toast('บันทึกแล้ว ทุกคนเห็นพิกเซลของคุณแล้ว');
+    await loadCanvas(); toast(t('paint.saved'));
   } catch (e) { toast(e.message, true); stats(); }
 };
 addEventListener('beforeunload', e => { if (pending.size) { e.preventDefault(); e.returnValue = ''; } });
@@ -268,24 +272,24 @@ function showPaint() { loadCanvas().then(applyZoom); }
 
 // ================= ร้านภาพ =================
 async function showShop() {
-  const L = $('shopL'); L.innerHTML = '<p class="empty">กำลังโหลด…</p>';
+  const L = $('shopL'); L.innerHTML = '<p class="empty">' + t('loading') + '</p>';
   try {
     const list = await api('/canvases');
-    if (!list.length) { L.innerHTML = '<p class="empty">ยังไม่มีภาพที่เสร็จแล้ว ภาพแรกจะขึ้นที่นี่หลังเที่ยงคืนเวลาไทย</p>'; return; }
+    if (!list.length) { L.innerHTML = '<p class="empty">' + t('shop.empty') + '</p>'; return; }
     L.innerHTML = list.map(c => {
       const onSale = c.status === 'on_sale';
       const who = (c.contributors || []).map(x => esc(x.display_name)).join(', ');
-      return `<div class="card"><img src="${esc(c.preview_url || '')}" alt="ภาพ DAY ${c.number}" loading="lazy">
-        <h4>DAY ${c.number} · ${esc(c.theme)}</h4>
-        <div class="meta mute"><span>${c.pixel_count.toLocaleString()} พิกเซล</span><span>ขายแล้ว ${c.sold} ฉบับ</span></div>
-        <div class="mute" style="margin-bottom:8px">โดย ${who || '–'}</div>
-        ${onSale ? `<button class="big" data-buy="${esc(c.day)}">ซื้อ ${baht(c.price_satang)}</button><div class="mute" data-end="${esc(c.sale_ends_at)}"></div>` : '<div class="mute">ปิดการขายแล้ว</div>'}</div>`;
+      return `<div class="card"><img src="${esc(c.preview_url || '')}" alt="DAY ${c.number}" loading="lazy">
+        <h4>DAY ${c.number} · ${esc(themeOf(c))}</h4>
+        <div class="meta mute"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
+        <div class="mute" style="margin-bottom:8px">${t('shop.by')} ${who || '–'}</div>
+        ${onSale ? `<button class="big" data-buy="${esc(c.day)}">${t('shop.buy', baht(c.price_satang))}</button><div class="mute" data-end="${esc(c.sale_ends_at)}"></div>` : '<div class="mute">' + t('shop.closed') + '</div>'}</div>`;
     }).join('');
   } catch (e) { L.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
 }
 setInterval(() => document.querySelectorAll('[data-end]').forEach(el => {
   const s = Math.max(0, Math.floor((Date.parse(el.dataset.end) - Date.now()) / 1000));
-  el.textContent = 'ปิดขายในอีก ' + [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
+  el.textContent = t('shop.endsIn', [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':'));
 }), 1000);
 let poll;
 $('shopL').onclick = async e => {
@@ -294,8 +298,8 @@ $('shopL').onclick = async e => {
   try {
     const o = await api(`/canvases/${b.dataset.buy}/buy`, { method: 'POST' });
     $('qr').src = o.qr_image || ''; $('qr').hidden = !o.qr_image;
-    $('payT').textContent = 'สแกนจ่าย ' + baht(o.amount_satang) + ' ด้วย PromptPay';
-    $('paySt').textContent = 'รอการชำระเงิน… ระบบจะอัปเดตเองเมื่อจ่ายสำเร็จ'; $('payDl').hidden = true;
+    $('payT').textContent = t('pay.scan', baht(o.amount_satang));
+    $('paySt').textContent = t('pay.wait'); $('payDl').hidden = true;
     $('payD').showModal();
     clearInterval(poll);
     poll = setInterval(async () => {
@@ -304,11 +308,11 @@ $('shopL').onclick = async e => {
         const st = await api('/orders/' + o.order_id);
         if (st.status === 'paid') {
           clearInterval(poll); $('qr').hidden = true;
-          $('payT').textContent = 'ชำระเงินสำเร็จ 🎉'.replace(' 🎉', '');
-          $('paySt').textContent = `คุณได้ภาพฉบับที่ ${st.edition_no} แล้ว ภาพอยู่ในคลังภาพของคุณตลอด`;
+          $('payT').textContent = t('pay.ok');
+          $('paySt').textContent = t('pay.got', st.edition_no);
           const lib = await api('/me/library'); const it = lib.find(x => x.id === o.order_id);
           if (it) { $('payDl').href = it.download_url; $('payDl').hidden = false; }
-        } else if (st.status !== 'pending') { clearInterval(poll); $('paySt').textContent = 'รายการชำระเงินหมดอายุหรือไม่สำเร็จ ลองกดซื้อใหม่'; }
+        } else if (st.status !== 'pending') { clearInterval(poll); $('paySt').textContent = t('pay.fail'); }
       } catch {}
     }, 3000);
   } catch (er) { toast(er.message, true); }
@@ -318,52 +322,63 @@ $('shopL').onclick = async e => {
 // ================= คลังภาพ =================
 async function showLibrary() {
   const L = $('libL');
-  if (!me) { L.innerHTML = '<p class="empty">เข้าสู่ระบบเพื่อดูภาพที่คุณซื้อ</p>'; return; }
+  if (!me) { L.innerHTML = '<p class="empty">' + t('lib.login') + '</p>'; return; }
   try {
     const list = await api('/me/library');
-    L.innerHTML = list.length ? list.map(x => `<div class="card"><img src="${esc(x.preview_url)}" alt="ภาพ DAY ${x.number}" loading="lazy">
-      <h4>DAY ${x.number} · ${esc(x.theme)}</h4><div class="mute" style="margin-bottom:8px">ฉบับที่ ${x.edition_no} จาก ${x.edition_total} · PNG 2048×2048</div>
-      <a class="btn big" href="${esc(x.download_url)}">ดาวน์โหลดภาพ</a></div>`).join('')
-      : '<p class="empty">ยังไม่มีภาพ ไปเลือกซื้อได้ที่ <a href="#shop" style="color:#fff">ร้านภาพ</a></p>';
+    L.innerHTML = list.length ? list.map(x => `<div class="card"><img src="${esc(x.preview_url)}" alt="DAY ${x.number}" loading="lazy">
+      <h4>DAY ${x.number} · ${esc(themeOf(x))}</h4><div class="mute" style="margin-bottom:8px">${t('lib.edition', { a: x.edition_no, b: x.edition_total })}</div>
+      <a class="btn big" href="${esc(x.download_url)}">${t('pay.download')}</a></div>`).join('')
+      : '<p class="empty">' + t('lib.empty') + ' <a href="#shop" style="color:#fff">' + t('nav.shop') + '</a></p>';
   } catch (e) { L.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
 }
 
 // ================= รายได้ =================
-const kindTx = { earning: 'รายได้จากภาพ', payout: 'ถอนเงิน', payout_reversal: 'คืนยอดที่ถูกปฏิเสธ' };
-const stTx = { requested: 'รอโอน', paid: 'โอนแล้ว', rejected: 'ถูกปฏิเสธ' };
+const kindTx = k => t('k.' + k);
+const stTx = k => t('s.' + k);
 async function showEarnings() {
   if (!me) { $('hist').innerHTML = ''; $('bal').textContent = '–'; needLogin(); return; }
   try {
     const d = await api('/me/earnings');
     $('bal').textContent = baht(d.balance_satang);
-    $('minTx').textContent = 'ถอนขั้นต่ำ ' + baht(d.min_payout_satang) + ' · ผู้ดูแลจะโอนให้ทาง PromptPay';
+    $('minTx').textContent = t('earn.min', baht(d.min_payout_satang));
     $('ppIn').value = me.promptpay_id || '';
     $('hist').innerHTML = [
-      ...d.payouts.filter(p => p.status === 'requested').map(p => `<li><span>คำขอถอน (${stTx[p.status]})</span><b>${baht(p.amount_satang)}</b></li>`),
-      ...d.history.map(h => `<li><span>${kindTx[h.kind] || h.kind}${h.day ? ' · ' + esc(h.day) : ''}<br><span class="mute">${new Date(h.created_at).toLocaleString('th-TH')}</span></span><b class="${h.amount_satang >= 0 ? 'pos' : 'neg'}">${h.amount_satang >= 0 ? '+' : ''}${baht(h.amount_satang)}</b></li>`),
-    ].join('') || '<li class="mute">ยังไม่มีรายการ</li>';
+      ...d.payouts.filter(p => p.status === 'requested').map(p => `<li><span>${t('earn.req', stTx(p.status))}</span><b>${baht(p.amount_satang)}</b></li>`),
+      ...d.history.map(h => `<li><span>${kindTx(h.kind)}${h.day ? ' · ' + esc(h.day) : ''}<br><span class="mute">${new Date(h.created_at).toLocaleString(L())}</span></span><b class="${h.amount_satang >= 0 ? 'pos' : 'neg'}">${h.amount_satang >= 0 ? '+' : ''}${baht(h.amount_satang)}</b></li>`),
+    ].join('') || '<li class="mute">' + t('earn.none') + '</li>';
   } catch (e) { toast(e.message, true); }
 }
-$('ppF').onsubmit = async e => { e.preventDefault(); try { const d = await api('/me', { method: 'PATCH', body: { promptpay_id: $('ppIn').value } }); me = d.user; toast('บันทึก PromptPay แล้ว'); } catch (er) { toast(er.message, true); } };
-$('wdF').onsubmit = async e => { e.preventDefault(); try { await api('/me/payouts', { method: 'POST', body: { amount_satang: Math.round(+$('wdIn').value * 100) } }); $('wdIn').value = ''; toast('ส่งคำขอถอนเงินแล้ว'); showEarnings(); } catch (er) { toast(er.message, true); } };
+$('ppF').onsubmit = async e => { e.preventDefault(); try { const d = await api('/me', { method: 'PATCH', body: { promptpay_id: $('ppIn').value } }); me = d.user; toast(t('earn.ppSaved')); } catch (er) { toast(er.message, true); } };
+$('wdF').onsubmit = async e => { e.preventDefault(); try { await api('/me/payouts', { method: 'POST', body: { amount_satang: Math.round(+$('wdIn').value * 100) } }); $('wdIn').value = ''; toast(t('earn.sent')); showEarnings(); } catch (er) { toast(er.message, true); } };
 
 // ================= ผู้ดูแล =================
-const roleTx = { buyer: 'ผู้ซื้อ', painter: 'นักวาด', admin: 'ผู้ดูแล' };
+const roleTx = () => ({ buyer: t('r.buyer'), painter: t('r.painter'), admin: t('r.admin') });
 async function showAdmin() {
   if (me?.role !== 'admin') return;
   try {
     const [s, users, pays, today] = await Promise.all([api('/admin/summary'), api('/admin/users'), api('/admin/payouts'), api('/canvas/today')]);
-    $('sum').innerHTML = `<div><b>${s.sold}</b><span class="mute">ภาพที่ขายได้</span></div><div><b>${baht(s.gross)}</b><span class="mute">ยอดขาย</span></div><div><b>${baht(s.net)}</b><span class="mute">สุทธิหลังค่าธรรมเนียม</span></div><div><b>${baht(s.platform)}</b><span class="mute">ส่วนของแพลตฟอร์ม</span></div>`;
-    $('users').innerHTML = users.map(u => `<li><span>${esc(u.display_name)}<br><span class="mute">${esc(u.email)}</span></span><select data-u="${u.id}">${Object.entries(roleTx).map(([k, v]) => `<option value="${k}" ${k === u.role ? 'selected' : ''}>${v}</option>`).join('')}</select></li>`).join('');
-    $('pays').innerHTML = pays.length ? pays.map(p => `<li><span>${esc(p.display_name)} · PromptPay ${esc(p.promptpay_id)}<br><span class="mute">${new Date(p.created_at).toLocaleString('th-TH')} · ${stTx[p.status]}</span></span><b>${baht(p.amount_satang)}</b>${p.status === 'requested' ? `<span><button data-p="${p.id}" data-a="paid">โอนแล้ว</button> <button data-p="${p.id}" data-a="rejected">ปฏิเสธ</button></span>` : ''}</li>`).join('') : '<li class="mute">ไม่มีคำขอ</li>';
+    $('sum').innerHTML = `<div><b>${s.sold}</b><span class="mute">${t('adm.sold')}</span></div><div><b>${baht(s.gross)}</b><span class="mute">${t('adm.gross')}</span></div><div><b>${baht(s.net)}</b><span class="mute">${t('adm.net')}</span></div><div><b>${baht(s.platform)}</b><span class="mute">${t('adm.platform')}</span></div>`;
+    $('users').innerHTML = users.map(u => `<li><span>${esc(u.display_name)}<br><span class="mute">${esc(u.email)}</span></span><select data-u="${u.id}">${Object.entries(roleTx()).map(([k, v]) => `<option value="${k}" ${k === u.role ? 'selected' : ''}>${v}</option>`).join('')}</select></li>`).join('');
+    $('pays').innerHTML = pays.length ? pays.map(p => `<li><span>${esc(p.display_name)} · PromptPay ${esc(p.promptpay_id)}<br><span class="mute">${new Date(p.created_at).toLocaleString(L())} · ${stTx(p.status)}</span></span><b>${baht(p.amount_satang)}</b>${p.status === 'requested' ? `<span><button data-p="${p.id}" data-a="paid">${t('adm.paidBtn')}</button> <button data-p="${p.id}" data-a="rejected">${t('adm.reject')}</button></span>` : ''}</li>`).join('') : '<li class="mute">' + t('adm.noReq') + '</li>';
     const tm = new Date(Date.parse(today.day) + 864e5).toISOString().slice(0, 10);
-    $('thDay').innerHTML = `<option value="${today.day}">วันนี้ (${today.day})</option><option value="${tm}">พรุ่งนี้ (${tm})</option>`;
-    $('thIn').value = today.theme; $('prIn').value = today.price_satang / 100;
+    $('thDay').innerHTML = `<option value="${today.day}">${t('adm.today', today.day)}</option><option value="${tm}">${t('adm.tomorrow', tm)}</option>`;
+    fillThemeForm(today);
   } catch (e) { toast(e.message, true); }
 }
-$('users').onchange = async e => { const s = e.target.closest('[data-u]'); if (!s) return; try { await api('/admin/users/' + s.dataset.u, { method: 'PATCH', body: { role: s.value } }); toast('เปลี่ยนสิทธิ์แล้ว (ผู้ใช้ต้องรีเฟรชหน้า)'); } catch (er) { toast(er.message, true); } };
-$('pays').onclick = async e => { const b = e.target.closest('[data-p]'); if (!b) return; try { await api(`/admin/payouts/${b.dataset.p}/${b.dataset.a}`, { method: 'POST' }); toast('อัปเดตแล้ว'); showAdmin(); } catch (er) { toast(er.message, true); } };
-$('thF').onsubmit = async e => { e.preventDefault(); try { await api('/admin/canvases/' + $('thDay').value, { method: 'PATCH', body: { theme: $('thIn').value, price_satang: Math.round(+$('prIn').value * 100) } }); toast('บันทึกธีมและราคาแล้ว'); } catch (er) { toast(er.message, true); } };
+$('users').onchange = async e => { const s = e.target.closest('[data-u]'); if (!s) return; try { await api('/admin/users/' + s.dataset.u, { method: 'PATCH', body: { role: s.value } }); toast(t('adm.roleOk')); } catch (er) { toast(er.message, true); } };
+$('pays').onclick = async e => { const b = e.target.closest('[data-p]'); if (!b) return; try { await api(`/admin/payouts/${b.dataset.p}/${b.dataset.a}`, { method: 'POST' }); toast(t('adm.updated')); showAdmin(); } catch (er) { toast(er.message, true); } };
+function fillThemeForm(c) {
+  $('thIn').value = c.theme; $('thEnIn').value = c.theme_en || ''; $('prIn').value = c.price_satang / 100;
+  $('admPal').innerHTML = c.palette.map(h => `<span style="aspect-ratio:1;background:${esc(h)};border:2px solid var(--line)"></span>`).join('');
+}
+$('thDay').onchange = async () => { try { fillThemeForm(await api('/admin/canvases/' + $('thDay').value)); } catch (er) { toast(er.message, true); } };
+$('reroll').onclick = async () => { try { fillThemeForm(await api('/admin/canvases/' + $('thDay').value + '/reroll', { method: 'POST' })); toast(t('adm.rerollOk')); } catch (er) { toast(er.message, true); } };
+$('thF').onsubmit = async e => { e.preventDefault(); try { await api('/admin/canvases/' + $('thDay').value, { method: 'PATCH', body: { theme: $('thIn').value, theme_en: $('thEnIn').value, price_satang: Math.round(+$('prIn').value * 100) } }); toast(t('adm.themeOk')); } catch (er) { toast(er.message, true); } };
+
+// สลับภาษา
+document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => I18N.set(b.dataset.lang));
+addEventListener('langchange', () => { $('authBtn').textContent = me ? t('auth.logout') + ' (' + me.display_name + ')' : t('auth.login'); if (canvas) { $('themeH').textContent = themeOf(canvas); renderPal(); } route(); });
+I18N.apply();
 
 // ---------- เริ่ม ----------
 (async () => {

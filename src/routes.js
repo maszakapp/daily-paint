@@ -5,6 +5,7 @@ import { config } from './config.js';
 import { signToken, requireAuth, requireRole, signDownload, verifyDownload } from './auth.js';
 import { dayKey, dayStartMs, addDays, dayNumber } from './day.js';
 import { ensureCanvas } from './jobs.js';
+import { randomPalette } from './random.js';
 import { createPromptPayCharge, retrieveCharge, verifyWebhookSignature } from './omise.js';
 import { applyCharge } from './payments.js';
 import * as storage from './storage.js';
@@ -63,7 +64,7 @@ async function canvasPayload(day, withPixels) {
   const cv = (await q(`SELECT * FROM canvases WHERE day=$1`, [day])).rows[0];
   if (!cv) return null;
   const out = {
-    day: cv.day, number: dayNumber(cv.day), theme: cv.theme, palette: cv.palette, status: cv.status,
+    day: cv.day, number: dayNumber(cv.day), theme: cv.theme, theme_en: cv.theme_en, palette: cv.palette, status: cv.status,
     price_satang: cv.price_satang, ends_at: new Date(dayStartMs(addDays(cv.day, 1))).toISOString(),
     sale_ends_at: cv.sale_ends_at, pixel_count: cv.pixel_count, limit: config.dailyPixelLimit,
     preview_url: cv.preview_key ? `${config.publicUrl}/api/canvases/${cv.day}/preview.png` : null,
@@ -181,7 +182,7 @@ api.get('/orders/:id', requireAuth, wrap(async (req, res) => {
 
 api.get('/me/library', requireAuth, wrap(async (req, res) => {
   const { rows } = await q(
-    `SELECT o.id, o.day, o.edition_no, o.paid_at, c.theme,
+    `SELECT o.id, o.day, o.edition_no, o.paid_at, c.theme, c.theme_en,
             (SELECT COUNT(*)::int FROM orders o2 WHERE o2.day=o.day AND o2.status='paid') AS edition_total
        FROM orders o JOIN canvases c ON c.day=o.day
       WHERE o.buyer_id=$1 AND o.status='paid' ORDER BY o.paid_at DESC`, [req.user.id]);
@@ -249,13 +250,32 @@ api.patch('/admin/canvases/:day', ...admin, wrap(async (req, res) => {
   if (!isDay(day)) return bad(res, 'วันที่ไม่ถูกต้อง');
   await ensureCanvas(day);
   const theme = req.body?.theme ? String(req.body.theme).trim().slice(0, 60) : null;
+  const themeEn = typeof req.body?.theme_en === 'string' ? req.body.theme_en.trim().slice(0, 60) : null;
   const price = req.body?.price_satang != null ? Math.floor(Number(req.body.price_satang)) : null;
   if (price != null && !(price >= 2000)) return bad(res, 'ราคาต่ำสุด 20 บาท');
   const cv = (await q(
-    `UPDATE canvases SET theme=COALESCE($2,theme), price_satang=COALESCE($3,price_satang) WHERE day=$1 AND status='open' RETURNING day, theme, price_satang`,
-    [day, theme, price])).rows[0];
+    `UPDATE canvases SET theme=COALESCE($2,theme), price_satang=COALESCE($3,price_satang), theme_en=COALESCE($4,theme_en) WHERE day=$1 AND status='open' RETURNING day, theme, theme_en, price_satang`,
+    [day, theme, price, themeEn === null ? null : (themeEn || null)])).rows[0];
   if (!cv) return bad(res, 'แก้ได้เฉพาะแคนวาสที่ยังไม่ปิด', 409);
   res.json(cv);
+}));
+
+api.get('/admin/canvases/:day', ...admin, wrap(async (req, res) => {
+  if (!isDay(req.params.day)) return bad(res, 'วันที่ไม่ถูกต้อง');
+  await ensureCanvas(req.params.day);
+  res.json(await canvasPayload(req.params.day, false));
+}));
+
+// สุ่มจานสีใหม่ (ได้เฉพาะก่อนมีคนวาด เพราะพิกเซลเก็บเป็นลำดับสี)
+api.post('/admin/canvases/:day/reroll', ...admin, wrap(async (req, res) => {
+  const day = req.params.day;
+  if (!isDay(day)) return bad(res, 'วันที่ไม่ถูกต้อง');
+  await ensureCanvas(day);
+  const r = await q(
+    `UPDATE canvases SET palette=$2 WHERE day=$1 AND status='open' AND NOT EXISTS (SELECT 1 FROM pixels WHERE day=$1)`,
+    [day, randomPalette()]);
+  if (!r.rowCount) return bad(res, 'เปลี่ยนจานสีได้เฉพาะแคนวาสที่ยังไม่มีใครวาด', 409);
+  res.json(await canvasPayload(day, false));
 }));
 
 api.get('/admin/payouts', ...admin, wrap(async (req, res) => {

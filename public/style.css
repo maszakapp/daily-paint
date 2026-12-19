@@ -85,3 +85,4 @@ dialog::backdrop{background:#000a}
 #qr{width:260px;max-width:100%;background:#fff;border:2px solid var(--line)}
 .reg{display:none}
 #authF.register .reg{display:grid}
+.langs{display:flex;gap:6px}.langs button{min-width:40px;padding:0 8px}

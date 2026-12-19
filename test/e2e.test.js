@@ -73,6 +73,18 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
     const today = (await call('/api/canvas/today')).data;
     assert.equal(today.pixels.length, 45);
 
+    // ธีมสุ่มมีทั้งไทยและอังกฤษ; สุ่มจานสีใหม่ได้เฉพาะก่อนมีคนวาด
+    assert.ok(today.theme && today.theme_en);
+    assert.equal(today.palette.length, 8);
+    assert.equal((await call(`/api/admin/canvases/${today.day}/reroll`, { method: 'POST', token: admin.token })).status, 409);
+    const tm = new Date(Date.parse(today.day) + 864e5).toISOString().slice(0, 10);
+    const rr = await call(`/api/admin/canvases/${tm}/reroll`, { method: 'POST', token: admin.token });
+    assert.equal(rr.status, 200);
+    assert.equal(rr.data.palette.length, 8);
+    assert.equal((await call(`/api/admin/canvases/${tm}/reroll`, { method: 'POST', token: a.token })).status, 403);
+    const th = await call(`/api/admin/canvases/${tm}`, { method: 'PATCH', token: admin.token, body: { theme: 'แมวอวกาศ', theme_en: 'Space cats' } });
+    assert.deepEqual([th.data.theme, th.data.theme_en], ['แมวอวกาศ', 'Space cats']);
+
     // เวลาผ่านไป 1 วัน → ถ่ายภาพและเปิดขาย
     await tick(Date.now() + 864e5);
     const list = (await call('/api/canvases')).data;

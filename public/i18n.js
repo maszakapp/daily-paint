@@ -1,0 +1,118 @@
+// ภาษา: ไทย / English
+(() => {
+const D = {
+  // เมนู
+  'nav.paint': ['วาด', 'Paint'], 'nav.shop': ['ร้านภาพ', 'Shop'], 'nav.library': ['คลังภาพของฉัน', 'My library'],
+  'nav.earnings': ['รายได้', 'Earnings'], 'nav.admin': ['ผู้ดูแล', 'Admin'],
+  'auth.login': ['เข้าสู่ระบบ', 'Log in'], 'auth.logout': ['ออกจากระบบ', 'Log out'], 'auth.register': ['สมัครสมาชิก', 'Sign up'],
+  'auth.toReg': ['ยังไม่มีบัญชี? สมัครสมาชิก', 'No account yet? Sign up'], 'auth.toLogin': ['มีบัญชีแล้ว? เข้าสู่ระบบ', 'Have an account? Log in'],
+  'auth.name': ['ชื่อที่แสดง', 'Display name'], 'auth.email': ['อีเมล', 'Email'], 'auth.pass': ['รหัสผ่าน', 'Password'],
+  'auth.loggedOut': ['ออกจากระบบแล้ว', 'Logged out'], 'auth.welcome': ['ยินดีต้อนรับ {n}', 'Welcome, {n}'],
+  'close': ['ปิด', 'Close'], 'save': ['บันทึก', 'Save'], 'loading': ['กำลังโหลด…', 'Loading…'], 'err': ['เกิดข้อผิดพลาด', 'Something went wrong'],
+  // หน้าวาด
+  'paint.loading': ['กำลังโหลด…', 'Loading…'], 'paint.closesIn': ['แคนวาสปิดในอีก', 'Canvas closes in'],
+  'paint.hoverHint': ['ชี้ที่แคนวาสเพื่อดูว่าใครวาด', 'Hover the canvas to see who painted'],
+  'tool.brush': ['พู่กัน', 'Brush'], 'tool.erase': ['ยางลบ', 'Eraser'], 'tool.pick': ['ดูดสี', 'Pick color'], 'tool.move': ['เลื่อน', 'Pan'],
+  'tool.brushT': ['พู่กัน (B)', 'Brush (B)'], 'tool.eraseT': ['ยางลบ ลบได้เฉพาะของตัวเอง (E)', 'Eraser — only your own pixels (E)'],
+  'tool.pickT': ['ดูดสี (I)', 'Pick color (I)'], 'tool.moveT': ['เลื่อนดู (Space ค้าง)', 'Pan (hold Space)'],
+  'tool.size': ['ขนาดหัวแปรง', 'Brush size'], 'tool.undo': ['↶ ย้อน', '↶ Undo'], 'tool.redo': ['↷ ทำซ้ำ', '↷ Redo'], 'tool.clear': ['ล้าง', 'Clear'],
+  'tool.undoT': ['ย้อนกลับ (Ctrl+Z)', 'Undo (Ctrl+Z)'], 'tool.redoT': ['ทำซ้ำ (Ctrl+Y)', 'Redo (Ctrl+Y)'], 'tool.clearT': ['ล้างที่ยังไม่บันทึก', 'Clear unsaved changes'],
+  'tool.zOut': ['ซูมออก (-)', 'Zoom out (-)'], 'tool.zIn': ['ซูมเข้า (+)', 'Zoom in (+)'], 'tool.grid': ['ตาราง', 'Grid'], 'tool.gridT': ['เส้นตาราง (G)', 'Grid (G)'],
+  'ov.title': ['ภาพอ้างอิง (Overlay)', 'Reference image (Overlay)'],
+  'ov.desc': ['วางภาพไว้บนแคนวาสเพื่อวาดตาม เห็นแค่คุณคนเดียว ไม่ถูกบันทึก', 'Lay an image over the canvas to trace. Only you see it; it is never saved.'],
+  'ov.opacity': ['ความจาง', 'Opacity'], 'ov.show': ['แสดงภาพอ้างอิง', 'Show reference image'], 'ov.mine': ['แสดงเฉพาะพิกเซลของฉัน', 'Show only my pixels'],
+  'paint.pxToday': ['พิกเซลวันนี้', 'pixels today'], 'paint.noChanges': ['ยังไม่มีการเปลี่ยนแปลง', 'No changes yet'],
+  'paint.pending': ['มี {n} จุดที่ยังไม่บันทึก', '{n} unsaved changes'],
+  'paint.save': ['บันทึกลงแคนวาส', 'Save to canvas'], 'paint.saving': ['กำลังบันทึก…', 'Saving…'],
+  'paint.loginToPaint': ['เข้าสู่ระบบเพื่อวาด', 'Log in to paint'], 'paint.needPainter': ['ต้องเป็นนักวาดจึงจะบันทึกได้', 'Only painters can save'],
+  'paint.tip': ['คลิกซ้ายวาด · คลิกขวาลบของตัวเอง · Ctrl+ล้อเมาส์ซูม · ค้าง Space แล้วลากเพื่อเลื่อน', 'Left-click to paint · right-click to erase your own · Ctrl+wheel to zoom · hold Space and drag to pan'],
+  'paint.painters': ['นักวาดวันนี้', "Today's painters"], 'paint.nobody': ['ยังไม่มีใครวาดวันนี้', 'Nobody has painted today yet'],
+  'paint.you': ['คุณ', 'You'], 'paint.painter': ['นักวาด', 'Painter'], 'paint.by': ['วาดโดย', 'painted by'],
+  'paint.color': ['สีที่ {n}', 'Color {n}'], 'paint.colorT': ['สีที่ {n} (ปุ่ม {n})', 'Color {n} (key {n})'], 'paint.palette': ['จานสีวันนี้', "Today's palette"],
+  'paint.quota': ['พิกเซลวันนี้ครบโควตาแล้ว ลบของตัวเองเพื่อย้ายตำแหน่งได้', "You've used today's pixels. Erase your own to move them."],
+  'paint.notPainter': ['บัญชีนี้ยังไม่ใช่นักวาด ให้ผู้ดูแลตั้งสิทธิ์ให้ก่อน', 'This account is not a painter yet. Ask the admin to set it.'],
+  'paint.closed': ['แคนวาสนี้ปิดแล้ว', 'This canvas is closed'],
+  'paint.saved': ['บันทึกแล้ว ทุกคนเห็นพิกเซลของคุณแล้ว', 'Saved — everyone can see your pixels now'],
+  'paint.loadFail': ['โหลดแคนวาสไม่สำเร็จ: {n}', 'Could not load the canvas: {n}'],
+  // ร้าน
+  'shop.title': ['ร้านภาพ', 'Shop'],
+  'shop.lead': ['ภาพของแต่ละวันเปิดขายหลังแคนวาสปิด ผู้ซื้อได้ไฟล์ PNG ขนาด 2048×2048 พร้อมเลขฉบับ เงิน 90% แบ่งให้นักวาดตามจำนวนพิกเซล', "Each day's picture goes on sale when its canvas closes. Buyers get a 2048×2048 PNG with an edition number. 90% of the money goes to the painters by pixel count."],
+  'shop.empty': ['ยังไม่มีภาพที่เสร็จแล้ว ภาพแรกจะขึ้นที่นี่หลังเที่ยงคืนเวลาไทย', 'No finished pictures yet. The first one appears here after midnight Thai time.'],
+  'shop.px': ['{n} พิกเซล', '{n} pixels'], 'shop.sold': ['ขายแล้ว {n} ฉบับ', '{n} sold'], 'shop.by': ['โดย', 'By'],
+  'shop.buy': ['ซื้อ {n}', 'Buy {n}'], 'shop.closed': ['ปิดการขายแล้ว', 'Sale ended'], 'shop.endsIn': ['ปิดขายในอีก {n}', 'Sale ends in {n}'],
+  'pay.scan': ['สแกนจ่าย {n} ด้วย PromptPay', 'Scan to pay {n} with PromptPay'], 'pay.qr': ['QR PromptPay', 'PromptPay QR code'],
+  'pay.wait': ['รอการชำระเงิน… ระบบจะอัปเดตเองเมื่อจ่ายสำเร็จ', 'Waiting for payment… this updates by itself once you pay.'],
+  'pay.ok': ['ชำระเงินสำเร็จ', 'Payment complete'], 'pay.got': ['คุณได้ภาพฉบับที่ {n} แล้ว ภาพอยู่ในคลังภาพของคุณตลอด', 'You own edition #{n}. It stays in your library.'],
+  'pay.fail': ['รายการชำระเงินหมดอายุหรือไม่สำเร็จ ลองกดซื้อใหม่', 'The payment expired or failed. Please try buying again.'],
+  'pay.download': ['ดาวน์โหลดภาพ', 'Download image'],
+  // คลังภาพ
+  'lib.title': ['คลังภาพของฉัน', 'My library'], 'lib.login': ['เข้าสู่ระบบเพื่อดูภาพที่คุณซื้อ', 'Log in to see the pictures you bought'],
+  'lib.empty': ['ยังไม่มีภาพ ไปเลือกซื้อได้ที่', 'No pictures yet. Browse the'], 'lib.edition': ['ฉบับที่ {a} จาก {b} · PNG 2048×2048', 'Edition {a} of {b} · PNG 2048×2048'],
+  // รายได้
+  'earn.title': ['รายได้ของฉัน', 'My earnings'], 'earn.balance': ['ยอดถอนได้', 'Available balance'],
+  'earn.pp': ['PromptPay สำหรับรับเงิน', 'PromptPay for payouts'], 'earn.ppPh': ['เบอร์โทรหรือเลขบัตรประชาชน', 'Phone or national ID number'],
+  'earn.amount': ['จำนวนที่ถอน (บาท)', 'Amount to withdraw (THB)'], 'earn.withdraw': ['ขอถอนเงิน', 'Request payout'],
+  'earn.min': ['ถอนขั้นต่ำ {n} · ผู้ดูแลจะโอนให้ทาง PromptPay', 'Minimum {n} · the admin transfers by PromptPay'],
+  'earn.history': ['ประวัติ', 'History'], 'earn.none': ['ยังไม่มีรายการ', 'Nothing yet'], 'earn.req': ['คำขอถอน ({n})', 'Payout request ({n})'],
+  'earn.ppSaved': ['บันทึก PromptPay แล้ว', 'PromptPay saved'], 'earn.sent': ['ส่งคำขอถอนเงินแล้ว', 'Payout requested'],
+  'k.earning': ['รายได้จากภาพ', 'Picture sale'], 'k.payout': ['ถอนเงิน', 'Payout'], 'k.payout_reversal': ['คืนยอดที่ถูกปฏิเสธ', 'Rejected payout returned'],
+  's.requested': ['รอโอน', 'Waiting'], 's.paid': ['โอนแล้ว', 'Paid'], 's.rejected': ['ถูกปฏิเสธ', 'Rejected'],
+  // ผู้ดูแล
+  'adm.title': ['ผู้ดูแลระบบ', 'Admin'], 'adm.overview': ['ภาพรวม', 'Overview'], 'adm.theme': ['ธีมและราคา', 'Theme and price'],
+  'adm.day': ['วัน', 'Day'], 'adm.themeL': ['ธีม', 'Theme'], 'adm.price': ['ราคา (บาท)', 'Price (THB)'],
+  'adm.users': ['ผู้ใช้', 'Users'], 'adm.usersHint': ['ตั้งเพื่อนๆ เป็น “นักวาด” เพื่อให้วาดและรับส่วนแบ่งได้', 'Set your friends as “Painter” so they can paint and earn a share.'],
+  'adm.payouts': ['คำขอถอนเงิน', 'Payout requests'], 'adm.payHint': ['โอนผ่าน PromptPay ให้เรียบร้อยก่อน แล้วค่อยกด “โอนแล้ว”', 'Send the PromptPay transfer first, then press “Paid”.'],
+  'adm.sold': ['ภาพที่ขายได้', 'Pictures sold'], 'adm.gross': ['ยอดขาย', 'Gross sales'], 'adm.net': ['สุทธิหลังค่าธรรมเนียม', 'Net after fees'], 'adm.platform': ['ส่วนของแพลตฟอร์ม', 'Platform share'],
+  'adm.paidBtn': ['โอนแล้ว', 'Paid'], 'adm.reject': ['ปฏิเสธ', 'Reject'], 'adm.noReq': ['ไม่มีคำขอ', 'No requests'],
+  'adm.today': ['วันนี้ ({n})', 'Today ({n})'], 'adm.tomorrow': ['พรุ่งนี้ ({n})', 'Tomorrow ({n})'],
+  'adm.roleOk': ['เปลี่ยนสิทธิ์แล้ว (ผู้ใช้ต้องรีเฟรชหน้า)', 'Role changed (the user needs to refresh)'], 'adm.updated': ['อัปเดตแล้ว', 'Updated'],
+  'adm.themeOk': ['บันทึกธีมและราคาแล้ว', 'Theme and price saved'],
+  'adm.themeTh': ['ธีม (ไทย)', 'Theme (Thai)'], 'adm.themeEn': ['ธีม (อังกฤษ)', 'Theme (English)'],
+  'adm.reroll': ['สุ่มจานสีใหม่', 'New random palette'], 'adm.rerollOk': ['สุ่มจานสีใหม่แล้ว', 'New palette picked'],
+  'r.buyer': ['ผู้ซื้อ', 'Buyer'], 'r.painter': ['นักวาด', 'Painter'], 'r.admin': ['ผู้ดูแล', 'Admin'],
+};
+
+// ข้อความผิดพลาดจากเซิร์ฟเวอร์ (ภาษาไทย) → อังกฤษ
+const ERR = {
+  'ข้อมูลพิกเซลไม่ถูกต้อง': 'Invalid pixel data', 'คำสั่งไม่ถูกต้อง': 'Invalid action', 'ตั้งค่าเบอร์ PromptPay ก่อนถอนเงิน': 'Set your PromptPay number before withdrawing',
+  'ต้องเข้าสู่ระบบก่อน': 'Please log in first', 'ภาพนี้ไม่ได้เปิดขายแล้ว': 'This picture is no longer on sale', 'ยอดเงินไม่พอ': 'Not enough balance',
+  'ยังไม่มีภาพ': 'No image yet', 'รหัสผ่านต้องยาวอย่างน้อย 8 ตัว': 'Password must be at least 8 characters', 'ราคาต่ำสุด 20 บาท': 'Minimum price is 20 THB',
+  'รายการนี้ดำเนินการไปแล้ว': 'This request was already handled', 'ลิงก์หมดอายุ กลับไปที่คลังภาพแล้วกดดาวน์โหลดใหม่': 'Link expired. Go back to your library and download again.',
+  'วันที่ไม่ถูกต้อง': 'Invalid date', 'สร้างรายการชำระเงินไม่สำเร็จ ลองใหม่อีกครั้ง': 'Could not create the payment. Please try again.', 'สิทธิ์ไม่ถูกต้อง': 'Invalid role',
+  'ส่งพิกเซลมากเกินไปในครั้งเดียว': 'Too many pixels in one save', 'อีเมลนี้มีบัญชีแล้ว': 'This email already has an account',
+  'อีเมลหรือรหัสผ่านไม่ถูกต้อง': 'Wrong email or password', 'อีเมลไม่ถูกต้อง': 'Invalid email', 'แก้ได้เฉพาะแคนวาสที่ยังไม่ปิด': 'Only open canvases can be changed', 'เปลี่ยนจานสีได้เฉพาะแคนวาสที่ยังไม่มีใครวาด': 'The palette can only change before anyone paints',
+  'แคนวาสวันนี้ปิดแล้ว': "Today's canvas is closed", 'โทเคนไม่ถูกต้องหรือหมดอายุ': 'Your session expired. Please log in again.', 'ไม่พบคำสั่งซื้อ': 'Order not found',
+  'ไม่พบบัญชีนี้แล้ว': 'Account not found', 'ไม่พบผู้ใช้': 'User not found', 'ไม่พบไฟล์': 'File not found', 'ไม่มีสิทธิ์ทำรายการนี้': "You don't have permission for this",
+  'เซิร์ฟเวอร์ขัดข้อง ลองใหม่อีกครั้ง': 'Server error. Please try again.', 'เกิดข้อผิดพลาด': 'Something went wrong',
+};
+
+let lang = 'th';
+try { lang = localStorage.getItem('lang') || ((navigator.language || '').startsWith('th') ? 'th' : 'en'); } catch {}
+const ix = () => (lang === 'en' ? 1 : 0);
+
+window.I18N = {
+  get lang() { return lang; },
+  locale: () => (lang === 'en' ? 'en-GB' : 'th-TH'),
+  t(key, vars) {
+    let s = D[key] ? D[key][ix()] : key;
+    if (vars !== undefined) s = typeof vars === 'object' ? s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '') : s.replace(/\{n\}/g, vars);
+    return s;
+  },
+  err(msg) {
+    if (lang === 'th' || !msg) return msg;
+    if (ERR[msg]) return ERR[msg];
+    let m = msg.match(/^เกินโควตา ([\d,]+) พิกเซลต่อวัน$/); if (m) return `Over the daily limit of ${m[1]} pixels`;
+    m = msg.match(/^ถอนขั้นต่ำ ([\d.]+) บาท$/); if (m) return `Minimum payout is ${m[1]} THB`;
+    return msg;
+  },
+  apply(root = document) {
+    document.documentElement.lang = lang;
+    root.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = window.I18N.t(el.dataset.i18n); });
+    root.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = window.I18N.t(el.dataset.i18nPh); });
+    root.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = window.I18N.t(el.dataset.i18nTitle); });
+    root.querySelectorAll('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', window.I18N.t(el.dataset.i18nAria)); });
+    document.querySelectorAll('[data-lang]').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
+  },
+  set(l) { lang = l === 'en' ? 'en' : 'th'; try { localStorage.setItem('lang', lang); } catch {} window.I18N.apply(); window.dispatchEvent(new Event('langchange')); },
+};
+})();

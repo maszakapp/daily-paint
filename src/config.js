@@ -23,7 +23,7 @@ if (!config.jwtSecret || config.jwtSecret === 'change-me') {
   config.jwtSecret = config.jwtSecret || 'dev-only-secret';
 }
 
-// จานสี 8 สี หมุนวนรายวัน (ชุดเดียวกับหน้าเว็บ)
+// จานสีคัดสรร 8 สี (ระบบสุ่มเลือกจากชุดนี้ หรือสร้างจานสีใหม่)
 export const PALETTES = [
   ['#1a1c2c','#5d275d','#b13e53','#ef7d57','#ffcd75','#a7f070','#38b764','#257179'],
   ['#29366f','#3b5dc9','#41a6f6','#73eff7','#f4f4f4','#94b0c2','#566c86','#333c57'],
@@ -34,5 +34,16 @@ export const PALETTES = [
   ['#1b1b3a','#693668','#a74482','#f84aa7','#ff3562','#fcbf49','#eae2b7','#003049'],
   ['#2e222f','#625565','#966c6c','#ab947a','#d6c6a8','#7f708a','#9babb2','#c7dcd0'],
 ];
-export const DEFAULT_THEMES = ['ทะเลยามเย็น','เมืองแห่งอนาคต','สัตว์เลี้ยงตัวโปรด','อวกาศ','ตลาดน้ำ','ป่าเวทมนตร์','ขนมไทย','หุ่นยนต์','ฤดูหนาว','ดนตรี'];
+// ธีม [ไทย, English] — ระบบสุ่มวันละหนึ่งธีม ไม่ซ้ำกับ 14 วันล่าสุด
+export const THEMES = [
+  ['ทะเลยามเย็น','Sunset sea'],['เมืองแห่งอนาคต','Future city'],['สัตว์เลี้ยงตัวโปรด','Favorite pet'],['อวกาศ','Outer space'],
+  ['ตลาดน้ำ','Floating market'],['ป่าเวทมนตร์','Magic forest'],['ขนมไทย','Thai desserts'],['หุ่นยนต์','Robots'],
+  ['ฤดูหนาว','Winter'],['ดนตรี','Music'],['ใต้ทะเลลึก','Deep sea'],['ปราสาท','Castle'],['ไดโนเสาร์','Dinosaurs'],
+  ['ผลไม้','Fruit'],['รถไฟ','Trains'],['ร้านกาแฟ','Coffee shop'],['ภูเขาไฟ','Volcano'],['สวนดอกไม้','Flower garden'],
+  ['ยานอวกาศ','Spaceship'],['เกมเก่า','Retro games'],['ฝนตก','Rainy day'],['แมว','Cats'],['มังกร','Dragons'],
+  ['ทะเลทราย','Desert'],['ขั้วโลกเหนือ','North Pole'],['ตึกระฟ้า','Skyscrapers'],['งานวัด','Temple fair'],['สตรีทฟู้ด','Street food'],
+  ['เรือโจรสลัด','Pirate ship'],['ผีน่ารัก','Cute ghosts'],['สวนสนุก','Theme park'],['ป่าเขตร้อน','Rainforest'],
+  ['ห้องนอนของฉัน','My bedroom'],['ซูเปอร์ฮีโร่','Superheroes'],['ทุ่งนา','Rice fields'],['ดวงจันทร์','The moon'],
+  ['พายุ','Storm'],['หนังสือนิทาน','Storybook'],['ตู้ปลา','Aquarium'],['ขนมหวาน','Candy land'],
+];
 export const START_DAY = '2026-12-19';

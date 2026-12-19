@@ -3,14 +3,21 @@
 import cron from 'node-cron';
 import { q, tx } from './db.js';
 import { config } from './config.js';
-import { dayKey, addDays, paletteFor, defaultThemeFor } from './day.js';
+import { dayKey, addDays } from './day.js';
+import { randomPalette, randomTheme } from './random.js';
 import { renderCanvas } from './render.js';
 import * as storage from './storage.js';
 
+// สร้างแคนวาสของวันนั้นถ้ายังไม่มี: สุ่มธีม (ไม่ซ้ำ 14 วันล่าสุด) และสุ่มจานสี
+// สร้างล่วงหน้า 1 วัน ผู้ดูแลจึงเห็นและแก้ธีม/จานสีของพรุ่งนี้ได้
 export async function ensureCanvas(day) {
+  const exists = (await q(`SELECT 1 FROM canvases WHERE day=$1`, [day])).rowCount;
+  if (exists) return;
+  const recent = (await q(`SELECT theme FROM canvases WHERE day >= $1::date - 14 ORDER BY day DESC`, [day])).rows.map(r => r.theme);
+  const { theme, theme_en } = randomTheme(recent);
   await q(
-    `INSERT INTO canvases (day, theme, palette, price_satang) VALUES ($1,$2,$3,$4) ON CONFLICT (day) DO NOTHING`,
-    [day, defaultThemeFor(day), paletteFor(day), config.priceSatang],
+    `INSERT INTO canvases (day, theme, theme_en, palette, price_satang) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (day) DO NOTHING`,
+    [day, theme, theme_en, randomPalette(), config.priceSatang],
   );
 }
 

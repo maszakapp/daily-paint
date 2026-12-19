@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS users (
 -- open -> (เที่ยงคืน) on_sale -> (หมดเวลาขาย) closed
 CREATE TABLE IF NOT EXISTS canvases (
   day           DATE PRIMARY KEY,
-  theme         TEXT NOT NULL,
+  theme         TEXT NOT NULL,          -- ธีมภาษาไทย
+  theme_en      TEXT,                   -- ธีมภาษาอังกฤษ
   palette       TEXT[] NOT NULL,       -- 8 สีของวันนั้น
   status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','on_sale','closed')),
   price_satang  INTEGER NOT NULL,
@@ -103,3 +104,6 @@ CREATE TABLE IF NOT EXISTS payouts (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   decided_at    TIMESTAMPTZ
 );
+
+-- อัปเกรดฐานข้อมูลเดิม (รันซ้ำได้)
+ALTER TABLE canvases ADD COLUMN IF NOT EXISTS theme_en TEXT;
