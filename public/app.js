@@ -804,11 +804,41 @@ async function paintProt(el) {
   try {
     const bmp = await loadBmp(day, el.dataset.mock ? 'mock' : 'preview');
     const g = el.getContext('2d'); g.imageSmoothingEnabled = false;
-    if (el.dataset.mock) drawMock(g, el.dataset.mock, bmp, el.width, el.height);
-    else g.drawImage(bmp, 0, 0, el.width, el.height);
+    if (el.dataset.mock) {
+      // ภาพจำลอง 3D ถ้าเครื่องรองรับ ไม่งั้น (หรือโหลดไม่สำเร็จ) ใช้ภาพวาดแบนแบบเดิม
+      const m3 = await load3d();
+      let ok = false;
+      if (m3) try { await m3.paintStill(el, el.dataset.mock, bmp); ok = true; } catch (e) { console.warn('3D mockup', e); }
+      if (!ok) drawMock(g, el.dataset.mock, bmp, el.width, el.height);
+      else { el.classList.add('m3d'); el.dataset.mday = day; el.title = t('mock.open', t('mock.' + el.dataset.mock)); }
+    } else g.drawImage(bmp, 0, 0, el.width, el.height);
     el.removeAttribute('data-day');
   } catch { /* โหลดไม่ได้ก็เว้นว่างไว้ */ }
 }
+
+// ===== ภาพจำลองสินค้า 3D (public/mock3d.js + three.js ในเว็บเอง) โหลดเฉพาะเมื่อภาพจำลองเลื่อนเข้ามาในจอ =====
+let m3Promise = null;
+const load3d = () => (m3Promise ??= import('/mock3d.js').then(m => (m.webglOK() ? m : null)).catch(() => null));
+let m3Close = null, m3Day = null;
+async function show3d(day, kind) {
+  const m3 = await load3d(); if (!m3) return;
+  const bmp = await loadBmp(day, 'mock');
+  m3Day = day;
+  $('m3dTabs').innerHTML = MOCKS.map(k => `<button type="button" role="tab" data-m3="${k}" aria-selected="${k === kind}">${esc(t('mock.' + k))}</button>`).join('');
+  if (!$('m3dD').open) $('m3dD').showModal();
+  m3Close?.();
+  // ตัวดูใหม่ทุกครั้งต้องใช้ canvas ใหม่ (WebGL ผูกกับ canvas เดิมไม่ได้หลังปิด)
+  const old = $('m3dCv'), cv = old.cloneNode(false); old.replaceWith(cv);
+  cv.setAttribute('aria-label', t('mock.' + kind));
+  m3Close = await m3.openViewer(cv, kind, bmp);
+}
+document.addEventListener('click', e => {
+  const c = e.target.closest?.('canvas.m3d');
+  if (c) return show3d(c.dataset.mday, c.dataset.mock);
+  const b = e.target.closest?.('[data-m3]');
+  if (b && m3Day) show3d(m3Day, b.dataset.m3);
+});
+$('m3dD').addEventListener('close', () => { m3Close?.(); m3Close = null; });
 
 // ===== ภาพจำลองสินค้า: วาดรูปทรงเองบน canvas แล้ววางภาพเล็ก 128 ไม่มีลายน้ำลงไป (ไม่ใช่ไฟล์เต็ม) =====
 const MOCKS = ['mug', 'tee', 'poster', 'phone', 'tote'];
