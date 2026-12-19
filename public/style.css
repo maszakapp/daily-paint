@@ -265,6 +265,7 @@ body.shield canvas.prot{filter:blur(18px);opacity:.25}
 @media print{canvas.prot{visibility:hidden}}
 /* ภาพจำลองสินค้า: แถวเลื่อนแนวนอน (ปัดได้บนมือถือ) */
 .mocks{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 2px 4px;margin:6px 0 0;-webkit-overflow-scrolling:touch}
+.mocknote{margin:6px 2px 0}
 .mocks figure{flex:0 0 112px;margin:0;scroll-snap-align:start;text-align:center}
 .gal .mocks canvas.prot{width:112px;height:112px;border-radius:10px;image-rendering:auto;background:#efece6}
 .mocks figcaption{font-size:12px;color:var(--mute,#777);margin-top:4px}

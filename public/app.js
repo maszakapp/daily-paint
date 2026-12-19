@@ -851,7 +851,7 @@ const MOCKS = ['mug', 'tee', 'poster', 'phone', 'tote', 'sticker', 'phonecase', 
 function mockRow(c) {
   if (!c.preview_url) return '';
   return `<div class="mocks" role="list" aria-label="${esc(t('mock.title'))}">${MOCKS.map(m =>
-    `<figure role="listitem"><canvas class="prot mock" width="240" height="240" data-day="${esc(c.day)}" data-mock="${m}" role="img" aria-label="${esc(t('mock.' + m))}"></canvas><figcaption>${esc(t('mock.' + m))}</figcaption></figure>`).join('')}</div>`;
+    `<figure role="listitem"><canvas class="prot mock" width="240" height="240" data-day="${esc(c.day)}" data-mock="${m}" role="img" aria-label="${esc(t('mock.' + m))}"></canvas><figcaption>${esc(t('mock.' + m))}</figcaption></figure>`).join('')}</div><p class="lbl mocknote">${esc(t('mock.note'))}</p>`;
 }
 const licLine = c => `<div class="lic mute">${esc(t('shop.licence', money(c.commercial_price_satang, c.commercial_usd_cents)))} <a href="/terms#licence">${esc(t('shop.licenceMore'))}</a></div>`;
 function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
