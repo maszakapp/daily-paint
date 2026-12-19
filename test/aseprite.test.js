@@ -90,6 +90,10 @@ test('คำสั่ง curl ของสคริปต์ Aseprite', { skip: 
   assert.equal(exported, '[\n{"point":{"x":0,"y":0},"color":1},\n{"point":{"x":79,"y":5},"color":7},\n{"point":{"x":255,"y":255},"color":3}\n]');
   assert.deepEqual(decodePointsWith(exported, 8).cells, [[0, 0, 1], [79, 5, 7], [255, 255, 3]]);
 
+  // สคริปต์เลือกสีพื้นหลังแบบเดียวกับเว็บ (Lua นับลำดับจาก 1)
+  const bgLua = runLua('print(DP.bgIndex({{27,42,74},{42,157,143},{233,196,106},{253,240,213},{244,162,97}}))').trim();
+  assert.equal(bgLua, '4');
+
   // รันคำสั่งจริงผ่าน sh กับเซิร์ฟเวอร์ในเครื่อง (macOS/Linux)
   if (process.platform === 'win32' || spawnSync('curl', ['--version']).error) return;
   const srv = http.createServer((req, res) => res.end(req.headers.authorization)).listen(0);
