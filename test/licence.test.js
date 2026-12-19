@@ -63,12 +63,12 @@ test('สิทธิ์ใช้ส่วนตัวและเชิงพ�
     await tick(Date.now() + 864e5);
     const cv = (await call('/api/canvases')).data.find(c => c.day === day);
 
-    await t.test('ภาพจำลอง: mock.png ไม่มีลายน้ำ ขนาดเล็ก 128 ภาพหลักในร้านยังมีลายน้ำ 512', async () => {
+    await t.test('ภาพจำลอง: mock.png ภาพเต็ม 256 ไม่มีลายน้ำ ภาพหลักในร้านยังมีลายน้ำ 512', async () => {
       const sharp = (await import('sharp')).default;
       const r = await realFetch(`${base}/api/canvases/${day}/mock.png`);
       assert.equal(r.status, 200);
       const m = await sharp(Buffer.from(await r.arrayBuffer())).metadata();
-      assert.deepEqual([m.width, m.height], [128, 128]);
+      assert.deepEqual([m.width, m.height], [256, 256]);
       const p = await sharp(Buffer.from(await (await realFetch(`${base}/api/canvases/${day}/preview.png`)).arrayBuffer())).metadata();
       assert.equal(p.width, 512);
       // แคนวาสที่ยังวาดอยู่ไม่มี mock.png

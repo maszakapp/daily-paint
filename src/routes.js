@@ -325,7 +325,7 @@ api.get('/canvases/:day/preview.png', wrap(async (req, res) => {
   res.type('png').set('Cache-Control', 'public, max-age=86400').send(buf);
 }));
 
-// ภาพเล็กไม่มีลายน้ำสำหรับภาพจำลองสินค้า (128 พิกเซล ย่อแบบเลือกพิกเซล) เฉพาะแคนวาสที่จบแล้ว
+// ภาพเล็กไม่มีลายน้ำสำหรับภาพจำลองสินค้า (ภาพเต็ม 256 พิกเซล) เฉพาะแคนวาสที่จบแล้ว
 const mockCache = new Map();
 api.get('/canvases/:day/mock.png', wrap(async (req, res) => {
   const day = req.params.day;
