@@ -17,6 +17,8 @@ export const config = {
   // แบ่งรายได้ให้นักวาดในเว็บ (ค่าเริ่มต้นปิด: เงินเข้าเจ้าของเว็บทั้งหมด ทีมแบ่งกันเองนอกระบบ)
   // เปิด: REVENUE_SHARE=on — ออเดอร์ที่จ่ายก่อนเปิดจะไม่ถูกแบ่งย้อนหลัง
   revenueShare: /^(1|true|on|yes)$/i.test(String(process.env.REVENUE_SHARE || '').trim()),
+  // ปิดแคนวาสเองตอนเที่ยงคืนแบบเดิม (ค่าเริ่มต้นปิด: แคนวาสวาดต่อได้หลายวัน)
+  autoClose: /^(1|true|on|yes)$/i.test(String(process.env.AUTO_CLOSE || '').trim()),
   minPayoutSatang: num(process.env.MIN_PAYOUT_SATANG, 10000),
   storageDir: process.env.STORAGE_DIR || './storage',
   // จ่ายด้วยบัตรผ่าน Omise ต้องมี public key (pkey_...) ด้วย; ไม่ตั้ง = ไม่แสดงตัวเลือกบัตร

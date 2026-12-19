@@ -6,7 +6,7 @@ import { config } from './config.js';
 import { signToken, requireAuth, optionalAuth, requireRole, signDownload, verifyDownload, allowAse, hashAseToken } from './auth.js';
 import crypto from 'node:crypto';
 import { dayKey, dayStartMs, addDays, dayNumber } from './day.js';
-import { ensureCanvas, previewKey } from './jobs.js';
+import { ensureCanvas, previewKey, currentDay } from './jobs.js';
 import { randomPalette } from './random.js';
 import { createPromptPayCharge, createCardCharge, retrieveCharge, verifyWebhookSignature } from './omise.js';
 import { paypalEnabled, createPaypalOrder, syncPaypalOrder, verifyPaypalWebhook, orderForPaypalEvent } from './paypal.js';
@@ -24,7 +24,9 @@ const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 // รูปแบบ YYYY-MM-DD และต้องเป็นวันที่มีจริง (เช่น 2026-02-31 ไม่ผ่าน)
 const isDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && addDays(s, 0) === s;
 // วันที่ผู้ดูแลแก้ได้ / ระบบสร้างแคนวาสให้ได้: วันนี้กับพรุ่งนี้เท่านั้น
+// ผู้ดูแลแก้ธีม/ราคาได้เฉพาะแคนวาสที่ยังเปิดอยู่ (หรือของวันนี้/พรุ่งนี้ ที่สร้างไว้ล่วงหน้า)
 const isTodayOrTomorrow = d => d === dayKey() || d === addDays(dayKey(), 1);
+const editableDay = async d => isTodayOrTomorrow(d) || (await q(`SELECT 1 FROM canvases WHERE day=$1 AND status='open'`, [d])).rowCount > 0;
 const MAX_PRICE_SATANG = 10_000_000; // 100,000 บาท
 const publicUser = u => ({ id: u.id, email: u.email, display_name: u.display_name, role: u.role, promptpay_id: u.promptpay_id, avatar_ver: u.avatar ? u.avatar_ver : 0,
   has_password: u.password_set !== false, google: !!u.google_sub,
@@ -153,7 +155,7 @@ api.delete('/me/ase-token', requireAuth, wrap(async (req, res) => {
 // บัญชี + พิกเซลของฉันบนแคนวาสวันนี้ (สคริปต์ Aseprite ใช้แสดงก่อนส่ง) ตอบเป็นข้อความ: วันที่, ชื่อ, สิทธิ์, พิกเซลของฉัน, เพดาน
 // ไม่มีโควตาแล้ว: บรรทัดที่ 5 ส่งขนาดแคนวาส (65,536) ไว้ให้สคริปต์รุ่นเก่าที่ยังอ่านค่านี้ ไม่ขึ้นเตือนผิดๆ
 api.get('/aseprite/me', allowAse, requireAuth, wrap(async (req, res) => {
-  const day = dayKey();
+  const day = await currentDay();
   const u = (await q(`SELECT display_name, role FROM users WHERE id=$1`, [req.user.id])).rows[0];
   const used = (await q(`SELECT COUNT(*)::int AS n FROM pixels WHERE day=$1 AND painter_id=$2`, [day, req.user.id])).rows[0].n;
   res.type('text/plain; charset=utf-8').send([day, u.display_name, u.role, used, 256 * 256].join('\n') + '\n');
@@ -165,7 +167,8 @@ async function canvasPayload(day, withPixels) {
   if (!cv) return null;
   const out = {
     day: cv.day, number: dayNumber(cv.day), theme: cv.theme, theme_en: cv.theme_en, palette: cv.palette, bg: bgIndex(cv.palette), status: cv.status,
-    price_satang: cv.price_satang, ends_at: new Date(dayStartMs(addDays(cv.day, 1))).toISOString(),
+    // ไม่มีเวลาปิด: แคนวาสวาดต่อได้หลายวันจนผู้ดูแลกดจบ (ends_at มีเฉพาะเมื่อเปิด AUTO_CLOSE)
+    price_satang: cv.price_satang, ends_at: config.autoClose ? new Date(dayStartMs(addDays(cv.day, 1))).toISOString() : null,
     sale_ends_at: cv.sale_ends_at, pixel_count: cv.pixel_count,
     preview_url: cv.preview_key ? `${config.publicUrl}/api/canvases/${cv.day}/preview.png` : null,
     has_replay: (await q(`SELECT EXISTS (SELECT 1 FROM pixel_saves WHERE day=$1) AS e`, [day])).rows[0].e,
@@ -185,8 +188,7 @@ async function canvasPayload(day, withPixels) {
 
 // หน้าเว็บถามทุก 5 วินาที: ถ้าแคนวาสไม่เปลี่ยน ตอบ 304 โดยไม่โหลดพิกเซลทั้งแผ่น
 api.get('/canvas/today', rateLimit({ name: 'today', max: 600, windowMs: 60e3 }), wrap(async (req, res) => {
-  const day = dayKey();
-  await ensureCanvas(day);
+  const day = await currentDay();
   const cv = (await q(`SELECT rev, status FROM canvases WHERE day=$1`, [day])).rows[0];
   const etag = `"${day}-${cv.rev}-${cv.status}"`;
   res.set({ ETag: etag, 'Cache-Control': 'no-cache' });
@@ -202,10 +204,9 @@ api.post('/canvas/today/pixels', allowAse, requireAuth, requireRole('painter', '
   const okXY = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < 256 && y < 256;
   for (const p of set) if (!Array.isArray(p) || !okXY(p[0], p[1]) || !Number.isInteger(p[2]) || p[2] < 0 || p[2] > 15) return bad(res, 'ข้อมูลพิกเซลไม่ถูกต้อง');
   for (const p of erase) if (!Array.isArray(p) || !okXY(p[0], p[1])) return bad(res, 'ข้อมูลพิกเซลไม่ถูกต้อง');
-  const day = dayKey();
+  const day = await currentDay();
   // ถ้าส่งวันที่มาด้วย (เช่น จากสคริปต์ Aseprite) ต้องเป็นวันนี้ เพราะสีอ้างอิงจานสีของวันนั้น
   if (req.body?.day !== undefined && req.body.day !== day) return bad(res, 'จานสีไม่ตรงกับแคนวาสวันนี้ โหลดจานสีของวันนี้ใหม่ก่อนส่ง', 409);
-  await ensureCanvas(day);
   const result = await tx(async c => {
     const cv = (await c.query(`SELECT status, palette FROM canvases WHERE day=$1 FOR UPDATE`, [day])).rows[0];
     if (cv.status !== 'open') return { error: 'แคนวาสวันนี้ปิดแล้ว' };
@@ -291,7 +292,7 @@ api.get('/canvases/:day/replay', optionalAuth, rateLimit({ name: 'replay', max: 
 // ---------- สคริปต์ Aseprite ----------
 // ข้อมูลของวันเป็นข้อความธรรมดา (สคริปต์ Lua อ่านง่าย): วันที่, เลข DAY, ธีม, สี 8 บรรทัด
 api.get('/aseprite/day', wrap(async (req, res) => {
-  let day = dayKey();
+  let day = await currentDay();
   if (req.query.n !== undefined) {
     const n = Number(req.query.n);
     if (!Number.isInteger(n) || n < 1 || n > 100000) return bad(res, 'วันที่ไม่ถูกต้อง');
@@ -589,7 +590,7 @@ api.patch('/admin/users/:id', ...admin, wrap(async (req, res) => {
 // ตั้งธีม/ราคา ของวันนี้หรือวันถัดไป (ก่อนปิดแคนวาส)
 api.patch('/admin/canvases/:day', ...admin, wrap(async (req, res) => {
   const day = req.params.day;
-  if (!isDay(day) || !isTodayOrTomorrow(day)) return bad(res, 'แก้ได้เฉพาะแคนวาสวันนี้หรือพรุ่งนี้');
+  if (!isDay(day) || !(await editableDay(day))) return bad(res, 'แก้ได้เฉพาะแคนวาสที่ยังเปิดอยู่');
   await ensureCanvas(day);
   const theme = req.body?.theme ? String(req.body.theme).trim().slice(0, 60) : null;
   const themeEn = typeof req.body?.theme_en === 'string' ? req.body.theme_en.trim().slice(0, 60) : null;
@@ -614,7 +615,7 @@ api.get('/admin/canvases/:day', ...admin, wrap(async (req, res) => {
 // สุ่มจานสีใหม่ (ได้เฉพาะก่อนมีคนวาด เพราะพิกเซลเก็บเป็นลำดับสี)
 api.post('/admin/canvases/:day/reroll', ...admin, wrap(async (req, res) => {
   const day = req.params.day;
-  if (!isDay(day) || !isTodayOrTomorrow(day)) return bad(res, 'แก้ได้เฉพาะแคนวาสวันนี้หรือพรุ่งนี้');
+  if (!isDay(day) || !(await editableDay(day))) return bad(res, 'แก้ได้เฉพาะแคนวาสที่ยังเปิดอยู่');
   await ensureCanvas(day);
   const r = await q(
     `UPDATE canvases SET palette=$2, rev=rev+1 WHERE day=$1 AND status='open' AND NOT EXISTS (SELECT 1 FROM pixels WHERE day=$1)`,

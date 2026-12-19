@@ -10,7 +10,7 @@ const DB = process.env.TEST_DATABASE_URL;
 
 test('ปิดการแบ่งรายได้ในเว็บ (ค่าเริ่มต้น)', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, async t => {
   delete process.env.REVENUE_SHARE;
-  Object.assign(process.env, { DATABASE_URL: DB, JWT_SECRET: 'share-test-secret', OMISE_SECRET_KEY: 'skey_live_x', MIN_PAYOUT_SATANG: '100' });
+  Object.assign(process.env, { DATABASE_URL: DB, AUTO_CLOSE: 'on', JWT_SECRET: 'share-test-secret', OMISE_SECRET_KEY: 'skey_live_x', MIN_PAYOUT_SATANG: '100' });
   process.env.STORAGE_DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'paint-share-'));
   const { pool } = await import('../src/db.js');
   await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');

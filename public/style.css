@@ -92,6 +92,7 @@ body.painter .painter-only,body.admin .painter-only,body.admin .admin-only,body.
 .dayno span{display:inline-block;font:900 13px/1 var(--disp);letter-spacing:.12em;padding:7px 10px;border-radius:8px;background:var(--acc);color:var(--acc-ink)}
 .info h1{margin:0;font:800 clamp(30px,3.2vw,44px)/1.02 Kanit,var(--disp);letter-spacing:-.01em;overflow-wrap:anywhere}
 .cdbox{display:grid;gap:6px}
+.cdbox[hidden]{display:none}
 .flip{display:flex;gap:4px;align-items:center}
 .flip b{display:grid;place-items:center;width:34px;height:46px;border-radius:9px;background:var(--ink);color:var(--paper);font:700 24px/1 var(--disp);position:relative;overflow:hidden}
 .flip b::after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:color-mix(in srgb,var(--paper) 25%,transparent)}

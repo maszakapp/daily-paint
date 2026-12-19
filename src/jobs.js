@@ -136,13 +136,27 @@ export async function cleanupJunkCanvases() {
   return rowCount;
 }
 
-// งานหลักที่รันทุกนาที: ทำทุกอย่างให้ตรงกับเวลาปัจจุบัน
-export async function tick(now = Date.now()) {
+// แคนวาสปัจจุบัน = แคนวาสที่ยังเปิดอยู่ที่เก่าที่สุด (วาดต่อได้หลายวัน ไม่ปิดเองตอนเที่ยงคืน)
+// ถ้าไม่มีแคนวาสเปิดอยู่เลย สร้างของวันนี้ให้
+export async function currentDay(now = Date.now()) {
+  const r = (await q(`SELECT MIN(day)::text AS d FROM canvases WHERE status='open' AND day >= $1`, [START_DAY])).rows[0].d;
+  if (r) return r;
   const today = dayKey(now);
   await ensureCanvas(today);
-  await ensureCanvas(addDays(today, 1));
-  const { rows } = await q(`SELECT day FROM canvases WHERE status='open' AND day < $1 ORDER BY day`, [today]);
-  for (const { day } of rows) await snapshotDay(day, now);
+  return today;
+}
+
+// งานหลักที่รันทุกนาที: ทำทุกอย่างให้ตรงกับเวลาปัจจุบัน
+// ไม่ปิดแคนวาสเองตอนเที่ยงคืนแล้ว (ปิดตั้งแต่ AUTO_CLOSE=on เท่านั้น)
+export async function tick(now = Date.now()) {
+  await currentDay(now);
+  if (config.autoClose) {
+    const today = dayKey(now);
+    await ensureCanvas(today);
+    await ensureCanvas(addDays(today, 1));
+    const { rows } = await q(`SELECT day FROM canvases WHERE status='open' AND day < $1 ORDER BY day`, [today]);
+    for (const { day } of rows) await snapshotDay(day, now);
+  }
   await repairImages();
   await closeSales(now);
   await reconcilePending(now);

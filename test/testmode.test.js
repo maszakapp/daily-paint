@@ -10,7 +10,7 @@ const DB = process.env.TEST_DATABASE_URL;
 
 test('ซ่อนช่องทางจ่ายที่ยังเป็นโหมดทดสอบ', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, async t => {
   Object.assign(process.env, {
-    DATABASE_URL: DB, REVENUE_SHARE: 'on', JWT_SECRET: 'testmode-secret', PUBLIC_URL: 'https://paint.example',
+    DATABASE_URL: DB, AUTO_CLOSE: 'on', REVENUE_SHARE: 'on', JWT_SECRET: 'testmode-secret', PUBLIC_URL: 'https://paint.example',
     OMISE_SECRET_KEY: 'skey_test_x', OMISE_PUBLIC_KEY: 'pkey_test_x',
     STRIPE_SECRET_KEY: '', STRIPE_PUBLISHABLE_KEY: '', PAYPAL_CLIENT_ID: 'pp', PAYPAL_CLIENT_SECRET: 'pp', PAYPAL_MODE: 'live',
   });
