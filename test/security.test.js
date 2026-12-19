@@ -14,7 +14,6 @@ test('ช่องโหว่ที่แก้แล้วต้องไม�
   process.env.DATABASE_URL = DB;
   process.env.OMISE_WEBHOOK_SECRET = WH_SECRET;
   process.env.OMISE_SECRET_KEY = 'skey_live_fake';
-  process.env.DAILY_PIXEL_LIMIT = '50';
   process.env.JWT_SECRET = 'sec-test-secret';
   process.env.MIN_PAYOUT_SATANG = '100';
   process.env.STORAGE_DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'paint-sec-'));

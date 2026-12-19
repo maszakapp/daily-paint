@@ -11,7 +11,6 @@ const triples = b => Array.from({ length: b.length / 3 }, (_, i) => [b[i * 3], b
 
 // replay.js โหลด db.js ซึ่งอ่าน DATABASE_URL ตอนโหลด จึงต้องตั้งค่าก่อน import
 if (DB) process.env.DATABASE_URL = DB;
-process.env.DAILY_PIXEL_LIMIT = '50';
 process.env.JWT_SECRET = 'replay-test-secret';
 process.env.STORAGE_DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'paint-replay-'));
 const { coarsen, encodeOps, ERASE, seedReplayBaselines } = await import('../src/replay.js');
@@ -75,10 +74,11 @@ test('เล่นย้อนการวาด', { skip: !DB && 'ไม่ม�
       assert.equal((await call('/api/canvas/today')).data.has_replay, true);
     });
 
-    await t.test('บันทึกที่เกินโควตาไม่ถูกเก็บในประวัติ', async () => {
+    await t.test('บันทึกที่ถูกปฏิเสธไม่ถูกเก็บในประวัติ', async () => {
       const before = (await pool.query('SELECT COUNT(*)::int AS n FROM pixel_saves')).rows[0].n;
-      const r = await call('/api/canvas/today/pixels', { method: 'POST', token: a.token, body: { set: Array.from({ length: 60 }, (_, i) => [i, 20, 3]), day } });
-      assert.equal(r.status, 409);
+      const pal = (await call('/api/canvas/today')).data.palette.length;
+      const r = await call('/api/canvas/today/pixels', { method: 'POST', token: a.token, body: { set: [[0, 20, 1], [1, 20, pal]], day } });
+      assert.equal(r.status, 409); // สีเกินจานสีของวันนี้
       assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM pixel_saves')).rows[0].n, before);
     });
 

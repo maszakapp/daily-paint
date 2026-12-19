@@ -71,7 +71,7 @@ const D = {
   'ov.title': ['ภาพอ้างอิง (Overlay)', 'Reference image (Overlay)'],
   'ov.desc': ['วางภาพไว้บนแคนวาสเพื่อวาดตาม เห็นแค่คุณคนเดียว ไม่ถูกบันทึก', 'Lay an image over the canvas to trace. Only you see it; it is never saved.'],
   'ov.opacity': ['ความจาง', 'Opacity'], 'ov.show': ['แสดงภาพอ้างอิง', 'Show reference image'], 'ov.mine': ['แสดงเฉพาะพิกเซลของฉัน', 'Show only my pixels'],
-  'paint.pxToday': ['พิกเซลวันนี้', 'pixels today'], 'paint.noChanges': ['ยังไม่มีการเปลี่ยนแปลง', 'No changes yet'],
+  'paint.pxToday': ['พิกเซลของคุณบนแคนวาสวันนี้', 'your pixels on today\'s canvas'], 'paint.share': ['≈ {n}% ของภาพ', '≈ {n}% of the picture'], 'paint.noChanges': ['ยังไม่มีการเปลี่ยนแปลง', 'No changes yet'],
   'paint.pending': ['มี {n} จุดที่ยังไม่บันทึก', '{n} unsaved changes'],
   'paint.save': ['บันทึกลงแคนวาส', 'Save to canvas'], 'paint.saving': ['กำลังบันทึก…', 'Saving…'],
   'paint.loginToPaint': ['เข้าสู่ระบบเพื่อวาด', 'Log in to paint'], 'paint.needPainter': ['ต้องเป็นนักวาดจึงจะบันทึกได้', 'Only painters can save'],
@@ -79,7 +79,6 @@ const D = {
   'paint.painters': ['นักวาดวันนี้', "Today's painters"], 'paint.nobody': ['ยังไม่มีใครวาดวันนี้', 'Nobody has painted today yet'],
   'paint.you': ['คุณ', 'You'], 'paint.painter': ['นักวาด', 'Painter'], 'paint.by': ['วาดโดย', 'painted by'],
   'paint.color': ['สีที่ {n}', 'Color {n}'], 'paint.colorT': ['สีที่ {n}', 'Color {n}'], 'paint.palette': ['จานสีวันนี้', "Today's palette"],
-  'paint.quota': ['พิกเซลวันนี้ครบโควตาแล้ว ลบของตัวเองเพื่อย้ายตำแหน่งได้', "You've used today's pixels. Erase your own to move them."],
   'paint.notPainter': ['บัญชีนี้ยังไม่ใช่นักวาด ให้ผู้ดูแลตั้งสิทธิ์ให้ก่อน', 'This account is not a painter yet. Ask the admin to set it.'],
   'paint.closed': ['แคนวาสนี้ปิดแล้ว', 'This canvas is closed'],
   'paint.saved': ['บันทึกแล้ว ทุกคนเห็นพิกเซลของคุณแล้ว', 'Saved — everyone can see your pixels now'],
@@ -159,8 +158,7 @@ window.I18N = {
   err(msg) {
     if (lang === 'th' || !msg) return msg;
     if (ERR[msg]) return ERR[msg];
-    let m = msg.match(/^เกินโควตา ([\d,]+) พิกเซลต่อวัน$/); if (m) return `Over the daily limit of ${m[1]} pixels`;
-    m = msg.match(/^วันนี้มีสี 0–(\d+) เท่านั้น$/); if (m) return `Today only has colors 0–${m[1]}`;
+    let m = msg.match(/^วันนี้มีสี 0–(\d+) เท่านั้น$/); if (m) return `Today only has colors 0–${m[1]}`;
     m = msg.match(/^ถอนขั้นต่ำ ([\d.]+) บาท$/); if (m) return `Minimum payout is ${m[1]} THB`;
     return msg;
   },

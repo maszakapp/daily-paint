@@ -14,7 +14,6 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
   process.env.DATABASE_URL = DB;
   process.env.OMISE_WEBHOOK_SECRET = WH_SECRET;
   process.env.OMISE_SECRET_KEY = 'skey_live_fake';
-  process.env.DAILY_PIXEL_LIMIT = '50';
   process.env.JWT_SECRET = 'test-secret';
   process.env.MIN_PAYOUT_SATANG = '100';
   process.env.STORAGE_DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'paint-'));
@@ -71,11 +70,13 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
     assert.equal((await call('/api/canvas/today/pixels', { method: 'POST', token: b.token, body: { set: setB } })).data.used, 20);
     // B ลบพิกเซลของ A ไม่ได้
     await call('/api/canvas/today/pixels', { method: 'POST', token: b.token, body: { erase: [[0, 0]] } });
-    // เกินโควตา 50 ถูกปฏิเสธทั้งชุด
-    const over = await call('/api/canvas/today/pixels', { method: 'POST', token: a.token, body: { set: Array.from({ length: 30 }, (_, i) => [i, 5, 1]) } });
-    assert.equal(over.status, 409);
+    // ไม่มีโควตาต่อวัน: วาดเพิ่มได้ และตัวนับคือพิกเซลของฉันที่ยังอยู่บนแคนวาส (A ถูก B ทับไป 5 จุด)
+    const more = await call('/api/canvas/today/pixels', { method: 'POST', token: a.token, body: { set: Array.from({ length: 30 }, (_, i) => [i, 5, 1]) } });
+    assert.equal(more.status, 200);
+    assert.deepEqual(more.data, { used: 55 });
     const today = (await call('/api/canvas/today')).data;
-    assert.equal(today.pixels.length, 45);
+    assert.equal(today.pixels.length, 75);
+    assert.equal(today.limit, undefined);
 
     // ธีมสุ่มมีทั้งไทยและอังกฤษ; สุ่มจานสีใหม่ได้เฉพาะก่อนมีคนวาด
     assert.ok(today.theme && today.theme_en);
@@ -93,7 +94,7 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
     await tick(Date.now() + 864e5);
     const list = (await call('/api/canvases')).data;
     assert.equal(list[0].status, 'on_sale');
-    assert.deepEqual(list[0].contributors.map(c => [c.id, c.pixel_count]), [[a.user.id, 25], [b.user.id, 20]]);
+    assert.deepEqual(list[0].contributors.map(c => [c.id, c.pixel_count]), [[a.user.id, 55], [b.user.id, 20]]);
     const prev = await call(list[0].preview_url.replace(/^https?:\/\/[^/]+/, ''));
     assert.equal(prev.ct, 'image/png');
 
@@ -117,10 +118,10 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
     assert.equal(ord.status, 'paid');
     assert.equal(ord.edition_no, 1);
 
-    // เงินแบ่ง 90% ของ 4767 = 4290 ตามสัดส่วน 25:20
+    // เงินแบ่ง 90% ของ 4767 = 4290 ตามสัดส่วน 55:20
     const ea = (await call('/api/me/earnings', { token: a.token })).data, eb = (await call('/api/me/earnings', { token: b.token })).data;
-    assert.equal(ea.balance_satang, 2383);
-    assert.equal(eb.balance_satang, 1906);
+    assert.equal(ea.balance_satang, 3146);
+    assert.equal(eb.balance_satang, 1144);
     const sum = (await call('/api/admin/summary', { token: admin.token })).data;
     assert.equal(sum.platform + ea.balance_satang + eb.balance_satang, 4767);
 
@@ -144,11 +145,12 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
     assert.equal((await call('/api/me', { method: 'PATCH', token: a.token, body: { display_name: 'มายด์' } })).data.user.display_name, 'มายด์');
     assert.equal((await call('/api/me', { method: 'PATCH', token: a.token, body: { display_name: 'อีกชื่อ' } })).status, 409);
 
-    // รหัสเชื่อม Aseprite: ใช้วาด/ดูโควตาได้ แต่ทำรายการอื่นไม่ได้ และยกเลิกได้
+    // รหัสเชื่อม Aseprite: ใช้วาด/ดูจำนวนพิกเซลได้ แต่ทำรายการอื่นไม่ได้ และยกเลิกได้
     const tok = (await call('/api/me/ase-token', { method: 'POST', token: a.token })).data.token;
     assert.match(tok, /^dp_/);
     const meTxt = (await call('/api/aseprite/me', { token: tok })).data.toString().split('\n');
     assert.equal(meTxt[2], 'painter');
+    assert.equal(meTxt[4], '65536'); // ไม่มีโควตา: สคริปต์รุ่นเก่าที่ยังอ่านบรรทัดนี้จะไม่ขึ้นเตือนผิดๆ
     assert.equal((await call('/api/me/payouts', { method: 'POST', token: tok, body: { amount_satang: 100 } })).status, 403);
     assert.equal((await call('/api/me/ase-token', { method: 'POST', token: tok })).status, 403);
     await call('/api/me/ase-token', { method: 'DELETE', token: a.token });
@@ -159,9 +161,9 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
     await call('/api/me', { method: 'PATCH', token: a.token, body: { promptpay_id: '081-234-5678', password: 'password123' } });
     assert.equal((await call('/api/me/payouts', { method: 'POST', token: a.token, body: { amount_satang: 99999 } })).status, 409);
     const po = (await call('/api/me/payouts', { method: 'POST', token: a.token, body: { amount_satang: 2000 } })).data;
-    assert.equal((await call('/api/me/earnings', { token: a.token })).data.balance_satang, 383);
+    assert.equal((await call('/api/me/earnings', { token: a.token })).data.balance_satang, 1146);
     await call(`/api/admin/payouts/${po.id}/rejected`, { method: 'POST', token: admin.token });
-    assert.equal((await call('/api/me/earnings', { token: a.token })).data.balance_satang, 2383);
+    assert.equal((await call('/api/me/earnings', { token: a.token })).data.balance_satang, 3146);
     assert.equal((await call(`/api/admin/payouts/${po.id}/paid`, { method: 'POST', token: admin.token })).status, 409);
   } finally {
     server.close();

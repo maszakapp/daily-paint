@@ -11,7 +11,6 @@ export const config = {
   jwtSecret: process.env.JWT_SECRET,
   omiseSecretKey: process.env.OMISE_SECRET_KEY,
   omiseWebhookSecret: process.env.OMISE_WEBHOOK_SECRET,
-  dailyPixelLimit: num(process.env.DAILY_PIXEL_LIMIT, 10000),
   priceSatang: num(process.env.PRICE_SATANG, 4900),
   saleHours: num(process.env.SALE_HOURS, 24),
   painterSharePercent: num(process.env.PAINTER_SHARE_PERCENT, 90),

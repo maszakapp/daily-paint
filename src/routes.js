@@ -150,12 +150,13 @@ api.delete('/me/ase-token', requireAuth, wrap(async (req, res) => {
   await q(`DELETE FROM ase_tokens WHERE user_id=$1`, [req.user.id]);
   res.json({ ok: true });
 }));
-// โควตาวันนี้ (สคริปต์ Aseprite ใช้แสดงก่อนส่ง) ตอบเป็นข้อความ: วันที่, ชื่อ, สิทธิ์, ใช้ไปแล้ว, โควตา
+// บัญชี + พิกเซลของฉันบนแคนวาสวันนี้ (สคริปต์ Aseprite ใช้แสดงก่อนส่ง) ตอบเป็นข้อความ: วันที่, ชื่อ, สิทธิ์, พิกเซลของฉัน, เพดาน
+// ไม่มีโควตาแล้ว: บรรทัดที่ 5 ส่งขนาดแคนวาส (65,536) ไว้ให้สคริปต์รุ่นเก่าที่ยังอ่านค่านี้ ไม่ขึ้นเตือนผิดๆ
 api.get('/aseprite/me', allowAse, requireAuth, wrap(async (req, res) => {
   const day = dayKey();
   const u = (await q(`SELECT display_name, role FROM users WHERE id=$1`, [req.user.id])).rows[0];
   const used = (await q(`SELECT COUNT(*)::int AS n FROM pixels WHERE day=$1 AND painter_id=$2`, [day, req.user.id])).rows[0].n;
-  res.type('text/plain; charset=utf-8').send([day, u.display_name, u.role, used, config.dailyPixelLimit].join('\n') + '\n');
+  res.type('text/plain; charset=utf-8').send([day, u.display_name, u.role, used, 256 * 256].join('\n') + '\n');
 }));
 
 // ---------- แคนวาส ----------
@@ -165,7 +166,7 @@ async function canvasPayload(day, withPixels) {
   const out = {
     day: cv.day, number: dayNumber(cv.day), theme: cv.theme, theme_en: cv.theme_en, palette: cv.palette, status: cv.status,
     price_satang: cv.price_satang, ends_at: new Date(dayStartMs(addDays(cv.day, 1))).toISOString(),
-    sale_ends_at: cv.sale_ends_at, pixel_count: cv.pixel_count, limit: config.dailyPixelLimit,
+    sale_ends_at: cv.sale_ends_at, pixel_count: cv.pixel_count,
     preview_url: cv.preview_key ? `${config.publicUrl}/api/canvases/${cv.day}/preview.png` : null,
     has_replay: (await q(`SELECT EXISTS (SELECT 1 FROM pixel_saves WHERE day=$1) AS e`, [day])).rows[0].e,
   };
@@ -193,7 +194,7 @@ api.get('/canvas/today', rateLimit({ name: 'today', max: 600, windowMs: 60e3 }),
   res.json(await canvasPayload(day, true));
 }));
 
-// วาด/ลบพิกเซล (เฉพาะนักวาด) — โควตาและสิทธิ์ตรวจที่เซิร์ฟเวอร์
+// วาด/ลบพิกเซล (เฉพาะนักวาด) — สิทธิ์ตรวจที่เซิร์ฟเวอร์
 api.post('/canvas/today/pixels', allowAse, requireAuth, requireRole('painter', 'admin'), rateLimit({ name: 'paint', max: 60, windowMs: 60e3, by: 'user' }), wrap(async (req, res) => {
   const set = Array.isArray(req.body?.set) ? req.body.set : [];
   const erase = Array.isArray(req.body?.erase) ? req.body.erase : [];
@@ -231,13 +232,13 @@ api.post('/canvas/today/pixels', allowAse, requireAuth, requireRole('painter', '
       for (let k = 0; k < xs.length; k++) ops.push([xs[k], ys[k], cs[k]]);
     }
     await recordSave(c, day, req.user.id, ops);
+    // ไม่จำกัดจำนวนพิกเซลต่อวัน แต่ยังนับว่าแต่ละคนมีพิกเซลบนแคนวาสเท่าไหร่ (ตัวเลขเดียวกับที่ใช้แบ่งรายได้ตอนปิดวัน)
     const used = (await c.query(`SELECT COUNT(*)::int AS n FROM pixels WHERE day=$1 AND painter_id=$2`, [day, req.user.id])).rows[0].n;
     await c.query(`UPDATE canvases SET rev=rev+1 WHERE day=$1`, [day]);
-    if (used > config.dailyPixelLimit) throw Object.assign(new Error('quota'), { quota: used });
     return { used };
-  }).catch(e => { if (e.quota) return { error: `เกินโควตา ${config.dailyPixelLimit.toLocaleString()} พิกเซลต่อวัน` }; throw e; });
+  });
   if (result.error) return bad(res, result.error, 409);
-  res.json({ used: result.used, limit: config.dailyPixelLimit });
+  res.json({ used: result.used });
 }));
 
 // แกลเลอรี/ร้านค้า: ภาพที่ปิดแล้ว

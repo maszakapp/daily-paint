@@ -44,7 +44,7 @@ export function createApp() {
     try {
       const [shell, body] = await Promise.all([fs.readFile(path.join(legalDir, 'page.html'), 'utf8'), fs.readFile(path.join(legalDir, file), 'utf8')]);
       const vals = {
-        TITLE: title, CONTACT: config.contactEmail, PIXEL_LIMIT: config.dailyPixelLimit.toLocaleString('en-US'),
+        TITLE: title, CONTACT: config.contactEmail,
         SALE_HOURS: config.saleHours, PAINTER_SHARE: config.painterSharePercent, MIN_PAYOUT: (config.minPayoutSatang / 100).toLocaleString('en-US'),
       };
       const html = shell.replace('{{BODY}}', body).replace(/\{\{(\w+)\}\}/g, (m, k) => (k in vals ? esc(vals[k]) : m));

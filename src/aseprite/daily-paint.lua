@@ -1,7 +1,7 @@
 -- ============================================================
 --  Daily Paint for Aseprite
 --  ใส่เลข DAY → โหลดจานสีของวันนั้น + แคนวาสปัจจุบัน (256x256)
---  เลือกเลเยอร์ → นับพิกเซล/เช็กโควตา → ส่งขึ้นเว็บได้ทันที
+--  เลือกเลเยอร์ → นับพิกเซล → ส่งขึ้นเว็บได้ทันที
 --  (ต้องใส่ "รหัสเชื่อม Aseprite" จากหน้า ตั้งค่า บนเว็บ ครั้งเดียว)
 --  หรือ Copy code แล้ววางในเว็บที่ปุ่ม "วางโค้ดจาก Aseprite"
 --
@@ -277,13 +277,13 @@ local function api(method, path, token, bodyFile)
 end
 local function jsonError(body) return (body or ""):match('"error"%s*:%s*"(.-)"') end
 
--- ข้อมูลบัญชี + โควตาวันนี้
+-- ข้อมูลบัญชี + จำนวนพิกเซลของฉันบนแคนวาสวันนี้ (ไม่มีโควตาแล้ว)
 local function fetchMe(token)
   local code, body = api("GET", "/api/aseprite/me", token)
   if code ~= 200 then return nil, jsonError(body) or ("HTTP " .. code) end
   local l = {}
   for line in body:gmatch("[^\r\n]+") do l[#l + 1] = line end
-  return { date = l[1], name = l[2], role = l[3], used = tonumber(l[4]) or 0, limit = tonumber(l[5]) or 0 }
+  return { date = l[1], name = l[2], role = l[3], used = tonumber(l[4]) or 0 }
 end
 
 local function getDay()
@@ -304,7 +304,7 @@ local function accountLabel()
   if not t then return "ยังไม่ได้เชื่อมบัญชี / Not connected" end
   local me = fetchMe(t)
   if not me then return "รหัสเชื่อมใช้ไม่ได้ / Token not valid" end
-  return string.format("%s · %s / %s px วันนี้", me.name, fmt(me.used), fmt(me.limit))
+  return string.format("%s · %s px วันนี้ / today", me.name, fmt(me.used))
 end
 
 dlg:entry { id = "server", label = "Server", text = SERVER }
@@ -404,7 +404,6 @@ dlg:button {
     local grid, st = collectGrid(spr, frame, info, { layer })
     if st.total == 0 then return app.alert("เลเยอร์นี้ยังไม่มีพิกเซล / This layer is empty") end
     local overlap = countOverlap(spr, grid)
-    local remain = me.limit - me.used
 
     local d = Dialog { title = "Upload: " .. layer.name }
     d:label { text = "เลเยอร์ / Layer: " .. layer.name }
@@ -412,8 +411,7 @@ dlg:button {
     if st.approx > 0 then d:newrow(); d:label { text = "⚠ สีไม่ตรงจานสี (ปรับเป็นสีใกล้สุด) / Off-palette: " .. fmt(st.approx) } end
     if st.outside > 0 then d:newrow(); d:label { text = "⚠ อยู่นอกแคนวาส (ไม่ส่ง) / Outside canvas: " .. fmt(st.outside) } end
     if overlap and overlap > 0 then d:newrow(); d:label { text = "ทับพิกเซลที่มีอยู่แล้ว / Over existing pixels: " .. fmt(overlap) } end
-    d:newrow(); d:label { text = string.format("โควตาวันนี้ / Today: ใช้ไป %s / %s (เหลือ %s)", fmt(me.used), fmt(me.limit), fmt(remain)) }
-    if st.total > remain then d:newrow(); d:label { text = "⚠ อาจเกินโควตา: ถ้าเกิน ระบบจะไม่รับทั้งชุด / May exceed the quota" } end
+    d:newrow(); d:label { text = string.format("พิกเซลของคุณบนแคนวาสวันนี้ / Your pixels today: %s", fmt(me.used)) }
     d:button { id = "ok", text = "Upload", focus = true }
     d:button { id = "copy", text = "Copy code instead" }
     d:button { id = "cancel", text = "Cancel" }
@@ -452,7 +450,7 @@ dlg:button {
     loadReference(spr, serverUrl(), info)
     app.refresh()
     dlg:modify { id = "acct", text = accountLabel() }
-    app.alert { title = "Daily Paint", text = { "ส่งขึ้นเว็บแล้ว " .. fmt(sent) .. " พิกเซล ✓", string.format("โควตาวันนี้ / Today: %s / %s", fmt(used), fmt(me.limit)) } }
+    app.alert { title = "Daily Paint", text = { "ส่งขึ้นเว็บแล้ว " .. fmt(sent) .. " พิกเซล ✓", string.format("พิกเซลของคุณบนแคนวาสวันนี้ / Your pixels today: %s", fmt(used)) } }
   end
 }
 dlg:newrow()
