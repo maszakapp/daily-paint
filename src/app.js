@@ -47,7 +47,10 @@ export function createApp() {
         TITLE: title, CONTACT: config.contactEmail,
         SALE_HOURS: config.saleHours, PAINTER_SHARE: config.painterSharePercent, MIN_PAYOUT: (config.minPayoutSatang / 100).toLocaleString('en-US'),
       };
-      const html = shell.replace('{{BODY}}', body).replace(/\{\{(\w+)\}\}/g, (m, k) => (k in vals ? esc(vals[k]) : m));
+      // ส่วนที่ขึ้นกับการแบ่งรายได้: <!--share-->...<!--/share--> แสดงเมื่อเปิด, <!--noshare-->...<!--/noshare--> เมื่อปิด
+      const cut = (s, tag) => s.replace(new RegExp(`<!--${tag}-->[\\s\\S]*?<!--/${tag}-->`, 'g'), '');
+      const shaped = cut(body, config.revenueShare ? 'noshare' : 'share').replace(/<!--\/?(no)?share-->/g, '');
+      const html = shell.replace('{{BODY}}', shaped).replace(/\{\{(\w+)\}\}/g, (m, k) => (k in vals ? esc(vals[k]) : m));
       res.type('html').set('Cache-Control', 'public, max-age=300').send(html);
     } catch (e) { next(e); }
   };

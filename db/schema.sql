@@ -192,3 +192,6 @@ DO $$ BEGIN
     ALTER TABLE ledger ADD CONSTRAINT ledger_kind_check CHECK (kind IN ('earning','payout','payout_reversal','refund'));
   END IF;
 END $$;
+
+-- ออเดอร์ที่สร้างตอนช่องทางจ่ายยังใช้คีย์ทดสอบ (ผู้ดูแลลองระบบ): ไม่นับเป็นยอดขาย ไม่แจกเลขฉบับ ไม่ใส่รายได้
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS test_mode BOOLEAN NOT NULL DEFAULT false;

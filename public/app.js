@@ -74,10 +74,18 @@ $('authF').onsubmit = async e => {
 const needLogin = () => { if (!me) { setRegMode(false); $('authD').showModal(); return true; } return false; };
 
 // ---------- เส้นทางหน้า ----------
+// ตั้งค่าของเว็บ: ปิดการแบ่งรายได้ = ซ่อนหน้ารายได้และข้อความ 90%
+let siteCfg = { revenue_share: false };
+async function loadSiteConfig() {
+  try { siteCfg = await api('/config'); } catch {}
+  document.documentElement.classList.toggle('noshare', !siteCfg.revenue_share);
+  $('shopLead').dataset.i18n = siteCfg.revenue_share ? 'shop.lead' : 'shop.leadNoShare';
+  $('shopLead').textContent = t($('shopLead').dataset.i18n);
+}
 const views = { paint: showPaint, shop: showShop, library: showLibrary, earnings: showEarnings, admin: showAdmin, settings: showSettings };
 function route() {
   const r = (location.hash.slice(1) || 'paint');
-  const name = views[r] ? r : 'paint';
+  const name = views[r] && !(r === 'earnings' && !siteCfg.revenue_share) ? r : 'paint';
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + name));
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.r === name));
   views[name]();
@@ -743,7 +751,7 @@ function watchOrder(orderId) {
       if (st.status === 'paid') {
         clearInterval(poll); $('qr').hidden = true;
         $('payT').textContent = t('pay.ok');
-        $('paySt').textContent = t('pay.got', st.edition_no);
+        $('paySt').textContent = st.test_mode ? t('pay.gotTest') : t('pay.got', st.edition_no);
         const lib = await api('/me/library'); const it = lib.find(x => x.id === orderId);
         if (it) { $('payDl').href = it.download_url; $('payDl').hidden = false; }
       } else if (st.status !== 'pending') { clearInterval(poll); $('paySt').textContent = t('pay.fail'); }
@@ -828,7 +836,7 @@ async function showLibrary() {
   try {
     const list = await api('/me/library');
     L.innerHTML = list.length ? list.map(x => `<div class="card"><img src="${esc(x.preview_url)}" alt="DAY ${x.number}" loading="lazy">
-      <h4>DAY ${x.number} · ${esc(themeOf(x))}</h4><div class="mute" style="margin-bottom:8px">${t('lib.edition', { a: x.edition_no, b: x.edition_total })}</div>
+      <h4>DAY ${x.number} · ${esc(themeOf(x))}</h4><div class="mute" style="margin-bottom:8px">${x.test_mode ? t('lib.test') : t('lib.edition', { a: x.edition_no, b: x.edition_total })}</div>
       <a class="btn big" href="${esc(x.download_url)}">${t('pay.download')}</a>${replayBtn(x)}</div>`).join('')
       : '<p class="empty">' + t('lib.empty') + ' <a href="#shop" style="color:#fff">' + t('nav.shop') + '</a></p>';
   } catch (e) { L.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
@@ -1002,6 +1010,7 @@ document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click
     else toast(t('autherr.' + h.get('autherr')) === 'autherr.' + h.get('autherr') ? t('err') : t('autherr.' + h.get('autherr')), true);
   }
   fetch('/api/auth/config').then(r => r.json()).then(c => { $('gBox').hidden = !c.google; }).catch(() => {});
+  await loadSiteConfig();
   if (token) { try { setAuth(await api('/me')); } catch { setAuth(null); } }
   if (gLogin && me) toast(gLinked ? t('auth.linked') : t('auth.welcome', me.display_name));
   route();
