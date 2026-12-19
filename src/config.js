@@ -4,7 +4,8 @@ const num = (v, d) => (v === undefined || v === '' ? d : Number(v));
 
 export const config = {
   port: num(process.env.PORT, 3000),
-  publicUrl: (process.env.PUBLIC_URL || 'http://localhost:3000').replace(/\/$/, ''),
+  // PUBLIC_URL ถ้าไม่ได้ตั้ง ใช้โดเมนที่ Railway ให้มา (RAILWAY_PUBLIC_DOMAIN)
+  publicUrl: (process.env.PUBLIC_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : `http://localhost:${process.env.PORT || 3000}`)).replace(/\/$/, ''),
   corsOrigins: (process.env.CORS_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
   databaseUrl: process.env.DATABASE_URL,
   jwtSecret: process.env.JWT_SECRET,
@@ -18,10 +19,8 @@ export const config = {
   storageDir: process.env.STORAGE_DIR || './storage',
 };
 
-if (!config.jwtSecret || config.jwtSecret === 'change-me') {
-  if (process.env.NODE_ENV === 'production') throw new Error('ต้องตั้ง JWT_SECRET ก่อนรันจริง');
-  config.jwtSecret = config.jwtSecret || 'dev-only-secret';
-}
+// ถ้าไม่ได้ตั้ง JWT_SECRET เซิร์ฟเวอร์จะสร้างรหัสสุ่มเองแล้วเก็บในฐานข้อมูล (ดู server.js)
+if (config.jwtSecret === 'change-me') config.jwtSecret = undefined;
 
 // จานสีคัดสรร 8 สี (ระบบสุ่มเลือกจากชุดนี้ หรือสร้างจานสีใหม่)
 export const PALETTES = [

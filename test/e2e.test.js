@@ -15,6 +15,7 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
   process.env.OMISE_WEBHOOK_SECRET = WH_SECRET;
   process.env.OMISE_SECRET_KEY = 'skey_test_fake';
   process.env.DAILY_PIXEL_LIMIT = '50';
+  process.env.JWT_SECRET = 'test-secret';
   process.env.MIN_PAYOUT_SATANG = '100';
   process.env.STORAGE_DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'paint-'));
 

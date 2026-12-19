@@ -19,6 +19,13 @@ try {
   process.exit(1);
 }
 
+// รหัสลับสำหรับล็อกอิน: ใช้ JWT_SECRET ถ้ามี ไม่อย่างนั้นสร้างครั้งเดียวแล้วเก็บในฐานข้อมูล
+if (!config.jwtSecret) {
+  const { randomBytes } = await import('node:crypto');
+  await pool.query(`INSERT INTO app_settings (key, value) VALUES ('jwt_secret', $1) ON CONFLICT (key) DO NOTHING`, [randomBytes(48).toString('hex')]);
+  config.jwtSecret = (await pool.query(`SELECT value FROM app_settings WHERE key='jwt_secret'`)).rows[0].value;
+}
+
 createApp().listen(config.port, () => {
   console.log(`เซิร์ฟเวอร์ทำงานที่ ${config.publicUrl} (พอร์ต ${config.port})`);
   startJobs();

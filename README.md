@@ -72,10 +72,8 @@ npm start                   # เปิด http://localhost:3000
 1. New project › Deploy from GitHub repo › เลือก `daily-paint`
 2. ในโปรเจกต์ กด **+ Create** › Database › **PostgreSQL**
 3. ที่บริการ daily-paint › **Variables** ใส่:
-   - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}`
-   - `JWT_SECRET` = ข้อความสุ่มยาวๆ
-   - `NODE_ENV` = `production`
-   - `PUBLIC_URL` = โดเมนที่ได้จากข้อ 4 (เช่น `https://daily-paint-production.up.railway.app`)
+   - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (จำเป็นตัวเดียว)
+   - `JWT_SECRET`, `PUBLIC_URL` ไม่ต้องใส่ก็ได้: เซิร์ฟเวอร์สร้างรหัสลับเองและใช้โดเมนของ Railway ให้อัตโนมัติ
    - `OMISE_SECRET_KEY`, `OMISE_WEBHOOK_SECRET` (ใส่ทีหลังได้ ระหว่างนี้ปุ่มซื้อจะยังใช้ไม่ได้)
 4. **Settings › Networking › Generate Domain** → ได้ URL ของเว็บ
 5. ตารางในฐานข้อมูลสร้างเองตอนเซิร์ฟเวอร์เริ่ม ไม่ต้องรันคำสั่งเพิ่ม · ไฟล์ภาพถ้าหายตอน deploy ใหม่ ระบบสร้างใหม่จากพิกเซลให้เอง

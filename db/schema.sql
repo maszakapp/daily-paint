@@ -107,3 +107,9 @@ CREATE TABLE IF NOT EXISTS payouts (
 
 -- อัปเกรดฐานข้อมูลเดิม (รันซ้ำได้)
 ALTER TABLE canvases ADD COLUMN IF NOT EXISTS theme_en TEXT;
+
+-- ค่าตั้งค่าที่ระบบสร้างเอง (เช่น รหัสลับสำหรับล็อกอิน ถ้าไม่ได้ตั้ง JWT_SECRET)
+CREATE TABLE IF NOT EXISTS app_settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
