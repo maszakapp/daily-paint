@@ -23,6 +23,9 @@ function identicon(id) {
 const avatarURL = (id, ver) => (ver ? `/api/avatars/${encodeURIComponent(id)}.png?v=${encodeURIComponent(ver)}` : identicon(id));
 const themeOf = c => (I18N.lang === 'en' && c.theme_en) ? c.theme_en : c.theme;
 const baht = s => '฿' + (s / 100).toLocaleString(I18N.locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// ราคาภาพ: เว็บภาษาอังกฤษแสดงเป็นดอลลาร์ (ถ้ามีราคาดอลลาร์) ภาษาไทยแสดงเป็นบาท
+const usdMode = () => I18N.lang === 'en';
+const money = (satang, cents) => (usdMode() && Number.isFinite(cents) ? '$' + (cents / 100).toFixed(2) : baht(satang));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 
 // ---------- API ----------
@@ -766,14 +769,14 @@ async function showShop() {
         <div><span class="tag">DAY ${c.number} · ${esc(t('shop.onSale'))}</span><h4>${esc(themeOf(c))}</h4>
         <div class="meta mute" style="margin:0 0 6px"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
         <div class="who mute" style="margin:0 0 18px">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
-        <button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}" data-cprice="${Number(c.commercial_price_satang)}">${t('shop.buy', baht(c.price_satang))}</button>${launchTag(c, 'margin-top:10px')}${licLine(c)}${replayBtn(c)}<div class="palx lbl">${palLinks(c.day)}</div></div>${mockRow(c)}</div>`;
+        <button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}" data-cprice="${Number(c.commercial_price_satang)}" data-uprice="${Number(c.price_usd_cents)}" data-ucprice="${Number(c.commercial_usd_cents)}">${t('shop.buy', money(c.price_satang, c.price_usd_cents))}</button>${launchTag(c, 'margin-top:10px')}${licLine(c)}${replayBtn(c)}<div class="palx lbl">${palLinks(c.day)}</div></div>${mockRow(c)}</div>`;
       return `<div class="card">${protImg(c)}
         <h4>DAY ${c.number} · ${esc(themeOf(c))}</h4>
         <div class="meta mute"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
         <div class="who mute">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
         ${replayBtn(c)}
         <div class="palx lbl">${palLinks(c.day)}</div>
-        ${onSale ? `<button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}" data-cprice="${Number(c.commercial_price_satang)}">${t('shop.buy', baht(c.price_satang))}</button>${launchTag(c)}${licLine(c)}` : '<div class="mute">' + t('shop.closed') + '</div>'}${mockRow(c)}</div>`;
+        ${onSale ? `<button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}" data-cprice="${Number(c.commercial_price_satang)}" data-uprice="${Number(c.price_usd_cents)}" data-ucprice="${Number(c.commercial_usd_cents)}">${t('shop.buy', money(c.price_satang, c.price_usd_cents))}</button>${launchTag(c)}${licLine(c)}` : '<div class="mute">' + t('shop.closed') + '</div>'}${mockRow(c)}</div>`;
     }).join('');
     drawProtected(L);
   } catch (e) { L.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
@@ -849,7 +852,7 @@ function mockRow(c) {
   return `<div class="mocks" role="list" aria-label="${esc(t('mock.title'))}">${MOCKS.map(m =>
     `<figure role="listitem"><canvas class="prot mock" width="240" height="240" data-day="${esc(c.day)}" data-mock="${m}" role="img" aria-label="${esc(t('mock.' + m))}"></canvas><figcaption>${esc(t('mock.' + m))}</figcaption></figure>`).join('')}</div>`;
 }
-const licLine = c => `<div class="lic mute">${esc(t('shop.licence', baht(c.commercial_price_satang)))} <a href="/terms#licence">${esc(t('shop.licenceMore'))}</a></div>`;
+const licLine = c => `<div class="lic mute">${esc(t('shop.licence', money(c.commercial_price_satang, c.commercial_usd_cents)))} <a href="/terms#licence">${esc(t('shop.licenceMore'))}</a></div>`;
 function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function art(g, bmp, x, y, w, h, crop = false) {
   // crop = ตัดให้เต็มกรอบ (มือถือ) ไม่งั้นวางทั้งภาพตรงกลาง
@@ -915,7 +918,7 @@ addEventListener('keydown', e => { if (e.key === 'PrintScreen') shield(true, 150
 
 // ราคาเปิดตัว: นับถอยหลังจนเป็นราคาปกติ (ขายต่อไปเรื่อยๆ ไม่มีเวลาปิดขาย)
 function launchTag(c, style = '') {
-  if (c.launch_ends_at) return `<div class="mute" style="${style}" data-end="${esc(c.launch_ends_at)}" data-reg="${Number(c.regular_price_satang)}"></div>`;
+  if (c.launch_ends_at) return `<div class="mute" style="${style}" data-end="${esc(c.launch_ends_at)}" data-reg="${Number(c.regular_price_satang)}" data-ureg="${Number(c.regular_usd_cents)}"></div>`;
   if (c.sale_ends_at) return `<div class="mute" style="${style}" data-end="${esc(c.sale_ends_at)}"></div>`;
   return '';
 }
@@ -923,7 +926,7 @@ setInterval(() => document.querySelectorAll('[data-end]').forEach(el => {
   const s = Math.max(0, Math.floor((Date.parse(el.dataset.end) - Date.now()) / 1000));
   const hms = [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
   if (s === 0 && el.dataset.reg && !el.dataset.done) { el.dataset.done = 1; if ($('v-shop').classList.contains('on')) showShop(); return; }
-  el.textContent = el.dataset.reg ? t('shop.launch', { t: hms, n: baht(+el.dataset.reg) }) : t('shop.endsIn', hms);
+  el.textContent = el.dataset.reg ? t('shop.launch', { t: hms, n: money(+el.dataset.reg, +el.dataset.ureg) }) : t('shop.endsIn', hms);
 }), 1000);
 let poll;
 // ---- ซื้อภาพ: เลือกช่องทางจ่าย (PromptPay / บัตร / PayPal) ----
@@ -962,7 +965,9 @@ $('shopL').onclick = async e => {
     buyDay = b.dataset.buy;
     // ราคาตามสิทธิ์: ใช้ส่วนตัว (ราคาตอนนี้) หรือเชิงพาณิชย์ เริ่มที่ใช้ส่วนตัวทุกครั้ง
     buyPrices = { personal: +b.dataset.price, commercial: +b.dataset.cprice };
-    $('licPP').textContent = baht(buyPrices.personal); $('licCP').textContent = baht(buyPrices.commercial);
+    $('licPP').textContent = money(buyPrices.personal, +b.dataset.uprice); $('licCP').textContent = money(buyPrices.commercial, +b.dataset.ucprice);
+    // เว็บภาษาอังกฤษ: PayPal เก็บเป็นดอลลาร์ ส่วนบัตรและพร้อมเพย์ยังเก็บเป็นบาท
+    $('payCurNote').hidden = !(usdMode() && (c.card || c.promptpay));
     document.querySelector('input[name="lic"][value="personal"]').checked = true;
     $('mPP').hidden = !c.promptpay; $('mCard').hidden = !c.card; $('mPayPal').hidden = !c.paypal;
     // บอกผู้ซื้อว่าจ่ายผ่านใคร (Stripe มี Apple Pay / Google Pay ด้วย)
@@ -1020,7 +1025,7 @@ $('mCard').onclick = async () => {
 };
 $('mPayPal').onclick = async () => {
   $('methD').close();
-  try { const o = await buy({ method: 'paypal' }); location.href = o.approve_url; } catch (er) { toast(er.message, true); }
+  try { const o = await buy({ method: 'paypal', currency: usdMode() ? 'USD' : 'THB' }); location.href = o.approve_url; } catch (er) { toast(er.message, true); }
 };
 
 // ================= คลังภาพ =================

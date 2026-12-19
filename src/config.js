@@ -15,6 +15,8 @@ export const config = {
   priceSatang: num(process.env.PRICE_SATANG, 14900),
   launchPriceSatang: num(process.env.LAUNCH_PRICE_SATANG, 7900),
   launchHours: num(process.env.LAUNCH_HOURS, 24),
+  // ราคาดอลลาร์สำหรับเว็บภาษาอังกฤษ: บาทต่อ 1 ดอลลาร์ (ปัดราคาขึ้นเป็น .49 หรือ .99)
+  usdRate: num(process.env.USD_RATE, 34),
   // ราคาสิทธิ์เชิงพาณิชย์ (ไม่มีราคาเปิดตัว) ผู้ดูแลแก้ได้ทีละแคนวาส
   commercialPriceSatang: num(process.env.COMMERCIAL_PRICE_SATANG, 49900),
   // ใช้เฉพาะเมื่อ AUTO_CLOSE=on: ปิดการขายหลังกี่ชั่วโมง
