@@ -188,7 +188,7 @@ async function canvasPayload(day, withPixels) {
     commercial_price_satang: commercialPrice(cv),
     launch_ends_at: launchEndsMs(cv) > Date.now() ? new Date(launchEndsMs(cv)).toISOString() : null,
     sale_ends_at: cv.sale_ends_at, pixel_count: cv.pixel_count,
-    preview_url: cv.preview_key ? `${config.publicUrl}/api/canvases/${cv.day}/preview.png` : null,
+    preview_url: cv.preview_key ? `${config.publicUrl}/api/canvases/${cv.day}/preview.png?v=wm2` : null,
     has_replay: (await q(`SELECT EXISTS (SELECT 1 FROM pixel_saves WHERE day=$1) AS e`, [day])).rows[0].e,
   };
   if (withPixels) {
@@ -603,7 +603,7 @@ api.get('/me/library', requireAuth, wrap(async (req, res) => {
       WHERE o.buyer_id=$1 AND o.status='paid' AND o.refunded_satang < o.amount_satang ORDER BY o.paid_at DESC`, [req.user.id]);
   res.json(rows.map(r => ({
     ...r, number: dayNumber(r.day),
-    preview_url: `${config.publicUrl}/api/canvases/${r.day}/preview.png`,
+    preview_url: `${config.publicUrl}/api/canvases/${r.day}/preview.png?v=wm2`,
     download_url: `${config.publicUrl}/api/download?token=${signDownload(r.id)}`,
     licence_url: `${config.publicUrl}/api/licence?token=${signDownload(r.id, 60 * 24 * 30)}`,
   })));

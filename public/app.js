@@ -793,10 +793,12 @@ function drawProtected(root) {
   root.querySelectorAll('canvas.prot[data-day]').forEach(el => (protIO ? protIO.observe(el) : paintProt(el)));
 }
 // โหลดภาพครั้งเดียวต่อแคนวาส: ภาพตัวอย่างมีลายน้ำ (ภาพหลักในร้าน) และภาพเล็ก 128 ไม่มีลายน้ำ (ภาพจำลองสินค้า)
+// เปลี่ยนเลขนี้เมื่อเปลี่ยนลายน้ำ เบราว์เซอร์ที่เก็บภาพเก่าไว้ (แคช 1 วัน) จะโหลดภาพใหม่
+const PREVIEW_VER = 'wm2';
 const bmpCache = new Map();
 const loadBmp = (day, kind) => {
   const k = kind + ':' + day;
-  if (!bmpCache.has(k)) bmpCache.set(k, fetch(`/api/canvases/${encodeURIComponent(day)}/${kind}.png`).then(r => r.blob()).then(b => createImageBitmap(b)));
+  if (!bmpCache.has(k)) bmpCache.set(k, fetch(`/api/canvases/${encodeURIComponent(day)}/${kind}.png${kind === 'preview' ? '?v=' + PREVIEW_VER : ''}`).then(r => r.blob()).then(b => createImageBitmap(b)));
   return bmpCache.get(k);
 };
 async function paintProt(el) {
