@@ -39,14 +39,19 @@ const chargeRefunded = (charge, order) => Math.min(order.amount_satang, Math.max
 // ต้องเรียกในทรานแซกชันที่ล็อกแถวออเดอร์ไว้แล้ว (SELECT ... FOR UPDATE)
 export async function settlePaid(c, order, { net, fee }) {
   if (order.status === 'paid') return order;
+  // ออเดอร์โหมดทดสอบ (เงินทดสอบ ไม่ใช่เงินจริง): จ่ายแล้วเพื่อให้ลองดาวน์โหลดได้ แต่ไม่แจกเลขฉบับ ไม่นับรายได้
+  if (order.test_mode)
+    return (await c.query(
+      `UPDATE orders SET status='paid', paid_at=now(), net_satang=$2, fee_satang=$3 WHERE id=$1 RETURNING *`,
+      [order.id, net, Math.max(0, fee)])).rows[0];
   // ล็อกแคนวาสของวันนั้นเพื่อแจกเลขฉบับต่อกันไม่ชน
   await c.query(`SELECT 1 FROM canvases WHERE day=$1 FOR UPDATE`, [order.day]);
   const ed = (await c.query(`SELECT COALESCE(MAX(edition_no),0)+1 AS n FROM orders WHERE day=$1`, [order.day])).rows[0].n;
   const upd = (await c.query(
     `UPDATE orders SET status='paid', paid_at=now(), edition_no=$2, net_satang=$3, fee_satang=$4 WHERE id=$1 RETURNING *`,
     [order.id, ed, net, Math.max(0, fee)])).rows[0];
-  // แบ่งรายได้ตามสัดส่วนพิกเซลที่บันทึกไว้ตอนถ่ายภาพ
-  const contrib = (await c.query(`SELECT painter_id, pixel_count FROM contributions WHERE day=$1`, [order.day])).rows;
+  // แบ่งรายได้ตามสัดส่วนพิกเซลที่บันทึกไว้ตอนถ่ายภาพ (เฉพาะเมื่อเปิด REVENUE_SHARE; ปิดอยู่ = เข้าเว็บทั้งหมด)
+  const contrib = config.revenueShare ? (await c.query(`SELECT painter_id, pixel_count FROM contributions WHERE day=$1`, [order.day])).rows : [];
   const { shares, platform } = splitRevenue(net, contrib, config.painterSharePercent);
   for (const s of shares)
     await c.query(
@@ -61,6 +66,7 @@ export async function settlePaid(c, order, { net, fee }) {
 export async function settleRefund(c, order, refundedSatang) {
   const refunded = Math.min(order.amount_satang, Math.max(0, Math.floor(refundedSatang)));
   if (order.status !== 'paid' || refunded <= order.refunded_satang) return order;
+  if (order.test_mode) return (await c.query(`UPDATE orders SET refunded_satang=$2 WHERE id=$1 RETURNING *`, [order.id, refunded])).rows[0];
   const earnings = (await c.query(
     `SELECT painter_id, COALESCE(SUM(amount_satang) FILTER (WHERE kind='earning'), 0)::int AS earned,
             COALESCE(-SUM(amount_satang) FILTER (WHERE kind='refund'), 0)::int AS taken

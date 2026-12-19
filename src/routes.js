@@ -247,7 +247,7 @@ api.get('/canvases', wrap(async (req, res) => {
   const list = [];
   for (const r of rows) {
     const p = await canvasPayload(r.day, false);
-    p.sold = (await q(`SELECT COUNT(*)::int AS n FROM orders WHERE day=$1 AND status='paid'`, [r.day])).rows[0].n;
+    p.sold = (await q(`SELECT COUNT(*)::int AS n FROM orders WHERE day=$1 AND status='paid' AND NOT test_mode`, [r.day])).rows[0].n;
     p.contributors = (await q(
       `SELECT u.id, u.display_name, c.pixel_count, CASE WHEN u.avatar IS NULL THEN 0 ELSE u.avatar_ver END AS avatar_ver
          FROM contributions c JOIN users u ON u.id=c.painter_id WHERE c.day=$1 ORDER BY c.pixel_count DESC`, [r.day])).rows;
@@ -408,7 +408,8 @@ api.post('/canvases/:day/buy', requireAuth, rateLimit({ name: 'buy', max: 10, wi
   if (!cv || cv.status !== 'on_sale' || new Date(cv.sale_ends_at) < new Date()) return bad(res, 'ภาพนี้ไม่ได้เปิดขายแล้ว', 409);
   // ราคามาจากฐานข้อมูลเสมอ ไม่รับจากหน้าเว็บ
   const order = (await q(
-    `INSERT INTO orders (day, buyer_id, amount_satang, provider, gateway) VALUES ($1,$2,$3,$4,$5) RETURNING *`, [day, req.user.id, cv.price_satang, method, gateway])).rows[0];
+    `INSERT INTO orders (day, buyer_id, amount_satang, provider, gateway, test_mode) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+    [day, req.user.id, cv.price_satang, method, gateway, !!testMode[gateway]?.()])).rows[0];
   const failed = async (e, msg = 'สร้างรายการชำระเงินไม่สำเร็จ ลองใหม่อีกครั้ง') => {
     await q(`UPDATE orders SET status='failed' WHERE id=$1`, [order.id]);
     console.error(e?.omise || e?.paypal || e);
@@ -512,13 +513,13 @@ api.get('/orders/:id', requireAuth, rateLimit({ name: 'order', max: 60, windowMs
         : await applyCharge(await retrieveCharge(o.omise_charge_id))) || o;
     } catch (e) { console.error(e.omise || e.paypal || e); }
   }
-  res.json({ id: o.id, day: o.day, status: o.status, edition_no: o.edition_no });
+  res.json({ id: o.id, day: o.day, status: o.status, edition_no: o.edition_no, test_mode: o.test_mode });
 }));
 
 api.get('/me/library', requireAuth, wrap(async (req, res) => {
   const { rows } = await q(
     `SELECT o.id, o.day, o.edition_no, o.paid_at, c.theme, c.theme_en,
-            (SELECT COUNT(*)::int FROM orders o2 WHERE o2.day=o.day AND o2.status='paid') AS edition_total,
+            o.test_mode, (SELECT COUNT(*)::int FROM orders o2 WHERE o2.day=o.day AND o2.status='paid' AND NOT o2.test_mode) AS edition_total,
             EXISTS (SELECT 1 FROM pixel_saves s WHERE s.day=o.day) AS has_replay
        FROM orders o JOIN canvases c ON c.day=o.day
       WHERE o.buyer_id=$1 AND o.status='paid' AND o.refunded_satang < o.amount_satang ORDER BY o.paid_at DESC`, [req.user.id]);
@@ -540,7 +541,11 @@ api.get('/download', wrap(async (req, res) => {
 }));
 
 // ---------- รายได้นักวาด ----------
-api.get('/me/earnings', requireAuth, requireRole('painter', 'admin'), wrap(async (req, res) => {
+// ตั้งค่าที่หน้าเว็บต้องรู้ (ไม่ต้องล็อกอิน)
+api.get('/config', (req, res) => res.set('Cache-Control', 'no-store').json({ revenue_share: config.revenueShare, painter_share_percent: config.painterSharePercent }));
+// ปิดการแบ่งรายได้ในเว็บอยู่: ไม่มีหน้ารายได้และไม่รับคำขอถอน (ข้อมูลเดิมยังอยู่ เปิดกลับได้)
+const shareOn = (req, res, next) => (config.revenueShare ? next() : bad(res, 'ตอนนี้ไม่ได้เปิดระบบแบ่งรายได้ในเว็บ', 404));
+api.get('/me/earnings', shareOn, requireAuth, requireRole('painter', 'admin'), wrap(async (req, res) => {
   const bal = (await q(`SELECT COALESCE(SUM(amount_satang),0)::int AS b FROM ledger WHERE painter_id=$1`, [req.user.id])).rows[0].b;
   const hist = (await q(
     `SELECT l.amount_satang, l.kind, l.created_at, o.day FROM ledger l LEFT JOIN orders o ON o.id=l.order_id
@@ -549,7 +554,7 @@ api.get('/me/earnings', requireAuth, requireRole('painter', 'admin'), wrap(async
   res.json({ balance_satang: bal, min_payout_satang: config.minPayoutSatang, history: hist, payouts });
 }));
 
-api.post('/me/payouts', requireAuth, requireRole('painter', 'admin'), rateLimit({ name: 'payout', max: 5, windowMs: 3600e3, by: 'user' }), wrap(async (req, res) => {
+api.post('/me/payouts', shareOn, requireAuth, requireRole('painter', 'admin'), rateLimit({ name: 'payout', max: 5, windowMs: 3600e3, by: 'user' }), wrap(async (req, res) => {
   const amount = Math.floor(Number(req.body?.amount_satang));
   if (!Number.isFinite(amount) || amount < config.minPayoutSatang) return bad(res, `ถอนขั้นต่ำ ${config.minPayoutSatang / 100} บาท`);
   const out = await tx(async c => {
@@ -640,11 +645,11 @@ api.post('/admin/payouts/:id/:action', ...admin, wrap(async (req, res) => {
 
 api.get('/admin/summary', ...admin, wrap(async (req, res) => {
   const s = (await q(`SELECT
-      (SELECT COALESCE(SUM(amount_satang - refunded_satang),0)::int FROM orders WHERE status='paid') AS gross,
-      (SELECT COALESCE(SUM(net_satang),0)::int FROM orders WHERE status='paid') AS net,
+      (SELECT COALESCE(SUM(amount_satang - refunded_satang),0)::int FROM orders WHERE status='paid' AND NOT test_mode) AS gross,
+      (SELECT COALESCE(SUM(net_satang),0)::int FROM orders WHERE status='paid' AND NOT test_mode) AS net,
       (SELECT COALESCE(SUM(amount_satang - reversed_satang),0)::int FROM platform_revenue) AS platform,
-      (SELECT COALESCE(SUM(refunded_satang),0)::int FROM orders WHERE status='paid') AS refunded,
-      (SELECT COUNT(*)::int FROM orders WHERE status='paid') AS sold`)).rows[0];
+      (SELECT COALESCE(SUM(refunded_satang),0)::int FROM orders WHERE status='paid' AND NOT test_mode) AS refunded,
+      (SELECT COUNT(*)::int FROM orders WHERE status='paid' AND NOT test_mode) AS sold`)).rows[0];
   res.json(s);
 }));
 

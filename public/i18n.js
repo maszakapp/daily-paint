@@ -95,6 +95,9 @@ const D = {
   // ร้าน
   'shop.title': ['ร้านภาพ', 'Shop'],
   'shop.lead': ['ภาพของแต่ละวันเปิดขายหลังแคนวาสปิด ผู้ซื้อได้ไฟล์ PNG ขนาด 2048×2048 พร้อมเลขฉบับ เงิน 90% แบ่งให้นักวาดตามจำนวนพิกเซล', "Each day's picture goes on sale when its canvas closes. Buyers get a 2048×2048 PNG with an edition number. 90% of the money goes to the painters by pixel count."],
+  'shop.leadNoShare': ['ภาพของแต่ละวันเปิดขายหลังแคนวาสปิด ผู้ซื้อได้ไฟล์ PNG ขนาด 2048×2048 พร้อมเลขฉบับ', "Each day's picture goes on sale when its canvas closes. Buyers get a 2048×2048 PNG with an edition number."],
+  'lib.test': ['ออเดอร์ทดสอบ (ไม่นับเป็นยอดขาย ไม่มีเลขฉบับ) · PNG 2048×2048', 'Test order (not counted as a sale, no edition number) · PNG 2048×2048'],
+  'pay.gotTest': ['ออเดอร์ทดสอบจ่ายสำเร็จ (ไม่นับเป็นยอดขาย) ภาพอยู่ในคลังภาพของฉัน', 'Test order paid (not counted as a sale). The picture is in My library.'],
   'shop.empty': ['ยังไม่มีภาพที่เสร็จแล้ว ภาพแรกจะขึ้นที่นี่หลังเที่ยงคืนเวลาไทย', 'No finished pictures yet. The first one appears here after midnight Thai time.'],
   'shop.px': ['{n} พิกเซล', '{n} pixels'], 'shop.sold': ['ขายแล้ว {n} ฉบับ', '{n} sold'], 'shop.by': ['โดย', 'By'],
   'shop.buy': ['ซื้อ {n}', 'Buy {n}'], 'shop.closed': ['ปิดการขายแล้ว', 'Sale ended'], 'shop.onSale': ['เปิดขายอยู่', 'On sale now'], 'shop.endsIn': ['ปิดขายในอีก {n}', 'Sale ends in {n}'],

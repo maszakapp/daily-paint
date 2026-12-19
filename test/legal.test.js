@@ -6,6 +6,7 @@ test('หน้า /privacy และ /terms', async () => {
   process.env.CONTACT_EMAIL = 'hello@example.test';
   process.env.PAINTER_SHARE_PERCENT = '90';
   process.env.MIN_PAYOUT_SATANG = '10000';
+  delete process.env.REVENUE_SHARE;
   const { createApp } = await import('../src/app.js');
   const { pool } = await import('../src/db.js');
   const server = createApp().listen(0);
@@ -21,9 +22,22 @@ test('หน้า /privacy และ /terms', async () => {
       assert.match(html, /id="th"/);
       assert.match(html, /id="en"/);
     }
-    const terms = await (await fetch(base + '/terms')).text();
+    // ค่าเริ่มต้น: ปิดการแบ่งรายได้ในเว็บ ไม่สัญญา 90% และไม่พูดถึงการถอนเงิน
+    let terms = await (await fetch(base + '/terms')).text();
+    assert.doesNotMatch(terms, /90%|<!--/);
+    assert.match(terms, /เงินจากการขายภาพเข้าเว็บทั้งหมด/);
+    assert.match(terms, /all money from picture sales goes to the site/);
+    const privacy = await (await fetch(base + '/privacy')).text();
+    assert.doesNotMatch(privacy, /PromptPay สำหรับรับเงิน|payout requests|<!--/);
+    // เปิดการแบ่งรายได้: กลับมาแสดงส่วนแบ่ง 90% และการถอนขั้นต่ำ
+    const { config } = await import('../src/config.js');
+    config.revenueShare = true;
+    terms = await (await fetch(base + '/terms')).text();
     assert.match(terms, /90%/);
     assert.match(terms, /100 THB/);
+    assert.doesNotMatch(terms, /เงินจากการขายภาพเข้าเว็บทั้งหมด|<!--/);
+    assert.match(await (await fetch(base + '/privacy')).text(), /PromptPay สำหรับรับเงิน/);
+    config.revenueShare = false;
     // หน้าเว็บหลักมีลิงก์ไปทั้งสองหน้า
     const home = await (await fetch(base + '/')).text();
     assert.match(home, /href="\/privacy"/);

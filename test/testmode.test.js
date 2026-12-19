@@ -10,7 +10,7 @@ const DB = process.env.TEST_DATABASE_URL;
 
 test('ซ่อนช่องทางจ่ายที่ยังเป็นโหมดทดสอบ', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, async t => {
   Object.assign(process.env, {
-    DATABASE_URL: DB, JWT_SECRET: 'testmode-secret', PUBLIC_URL: 'https://paint.example',
+    DATABASE_URL: DB, REVENUE_SHARE: 'on', JWT_SECRET: 'testmode-secret', PUBLIC_URL: 'https://paint.example',
     OMISE_SECRET_KEY: 'skey_test_x', OMISE_PUBLIC_KEY: 'pkey_test_x',
     STRIPE_SECRET_KEY: '', STRIPE_PUBLISHABLE_KEY: '', PAYPAL_CLIENT_ID: 'pp', PAYPAL_CLIENT_SECRET: 'pp', PAYPAL_MODE: 'live',
   });
@@ -65,6 +65,27 @@ test('ซ่อนช่องทางจ่ายที่ยังเป็�
       const r = await call(`/api/canvases/${day}/buy`, { method: 'POST', token: admin.token, body: { method: 'promptpay' } });
       assert.equal(r.status, 200);
       assert.equal(omiseCharges, 1);
+    });
+
+    await t.test('ออเดอร์ทดสอบที่จ่ายแล้ว: ไม่นับยอดขาย ไม่ได้เลขฉบับ ไม่ใส่รายได้ แต่ดาวน์โหลดได้', async () => {
+      const { applyCharge } = await import('../src/payments.js');
+      const o = (await pool.query(`SELECT * FROM orders WHERE buyer_id=$1`, [admin.user.id])).rows[0];
+      assert.equal(o.test_mode, true);
+      await applyCharge({ id: o.omise_charge_id, object: 'charge', status: 'successful', paid: true, amount: o.amount_satang, currency: 'thb', net: o.amount_satang - 100, metadata: { order_id: o.id } });
+      const paid = (await pool.query(`SELECT * FROM orders WHERE id=$1`, [o.id])).rows[0];
+      assert.deepEqual([paid.status, paid.edition_no], ['paid', null]);
+      assert.equal((await pool.query(`SELECT COUNT(*)::int AS n FROM ledger`)).rows[0].n, 0);
+      assert.equal((await pool.query(`SELECT COUNT(*)::int AS n FROM platform_revenue`)).rows[0].n, 0);
+      assert.equal((await call('/api/canvases')).data.find(c => c.day === day).sold, 0);
+      const sum = (await call('/api/admin/summary', { token: admin.token })).data;
+      assert.deepEqual([sum.sold, sum.gross], [0, 0]);
+      assert.equal((await call(`/api/orders/${o.id}`, { token: admin.token })).data.test_mode, true);
+      const lib = (await call('/api/me/library', { token: admin.token })).data;
+      assert.deepEqual([lib.length, lib[0].test_mode, lib[0].edition_total], [1, true, 0]);
+      // คืนเงินออเดอร์ทดสอบได้ ไม่สร้างรายการหักรายได้
+      await applyCharge({ id: o.omise_charge_id, object: 'charge', status: 'successful', paid: true, amount: o.amount_satang, currency: 'thb', refunded_amount: o.amount_satang, metadata: { order_id: o.id } });
+      assert.equal((await pool.query(`SELECT refunded_satang FROM orders WHERE id=$1`, [o.id])).rows[0].refunded_satang, o.amount_satang);
+      assert.equal((await pool.query(`SELECT COUNT(*)::int AS n FROM ledger`)).rows[0].n, 0);
     });
 
     await t.test('เปลี่ยนเป็นคีย์ live แล้วผู้ซื้อเห็นเอง; ไม่มีช่องทาง live เลย = ปิดหมด', async () => {
