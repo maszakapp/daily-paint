@@ -39,16 +39,18 @@ test('วันที่ตามเวลาไทย', () => {
   assert.equal(dayNumber('2026-12-19'), 1);
 });
 
-test('สุ่มจานสี 8 สีไม่ซ้ำกัน และไล่จากเข้มไปสว่าง', () => {
+test('สุ่มจานสี 8–16 สีไม่ซ้ำกัน และไล่จากเข้มไปสว่าง', () => {
   const lum = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  for (let k = 0; k < 200; k++) {
-    const p = generatePalette();
-    assert.equal(p.length, 8);
-    assert.equal(new Set(p).size, 8);
+  const sizes = new Set();
+  for (let k = 0; k < 300; k++) {
+    const n = 8 + (k % 9), p = generatePalette(n);
+    assert.equal(p.length, n);
+    assert.equal(new Set(p).size, n);
     p.forEach(h => assert.match(h, /^#[0-9a-f]{6}$/));
-    assert.ok(lum(p[0]) < 90 && lum(p[7]) > 170, 'มีสีเข้มและสีสว่าง');
-    assert.equal(randomPalette().length, 8);
+    assert.ok(lum(p[0]) < 90 && lum(p[n - 1]) > 170, 'มีสีเข้มและสีสว่าง');
+    const r = randomPalette(); assert.ok(r.length >= 8 && r.length <= 16); sizes.add(r.length);
   }
+  assert.ok(sizes.size >= 5, 'จำนวนสีสุ่มหลากหลาย');
 });
 
 test('สุ่มธีมไม่ซ้ำกับธีมล่าสุด', () => {

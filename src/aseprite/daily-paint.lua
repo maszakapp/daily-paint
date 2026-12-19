@@ -21,7 +21,7 @@ local DP = {}
 
 -- grid: ตาราง [y*256 + x] = ลำดับสี 0-7 (nil = ว่าง)
 -- คืนค่าโค้ด "DP1;วันที่;x;y;w;h;ข้อมูล" และจำนวนพิกเซล
--- ข้อมูล = run-length: [จำนวนซ้ำ]ตัวอักษร โดย a-h = สี 0-7, . = ว่าง (เช่น 12a.3c)
+-- ข้อมูล = run-length: [จำนวนซ้ำ]ตัวอักษร โดย a-p = สี 0-15, . = ว่าง (เช่น 12a.3c)
 function DP.encode(date, grid)
   local x0, y0, x1, y1, n = CANVAS, CANVAS, -1, -1, 0
   for i, _ in pairs(grid) do
@@ -40,7 +40,7 @@ function DP.encode(date, grid)
   for y = y0, y1 do
     for x = x0, x1 do
       local v = grid[y * CANVAS + x]
-      local ch = v and string.char(97 + v) or "."   -- a-h = สี 0-7, . = ว่าง
+      local ch = v and string.char(97 + v) or "."   -- a-p = สี 0-15, . = ว่าง
       if ch == prev then run = run + 1 else flush(); prev, run = ch, 1 end
     end
   end
@@ -48,7 +48,7 @@ function DP.encode(date, grid)
   return string.format("DP1;%s;%d;%d;%d;%d;%s", date, x0, y0, x1 - x0 + 1, y1 - y0 + 1, table.concat(out)), n
 end
 
--- แปลงสี RGB เป็นสีที่ใกล้ที่สุดในจานสี (palette = {{r,g,b},...} 8 สี) คืนค่า 0-7
+-- แปลงสี RGB เป็นสีที่ใกล้ที่สุดในจานสี (palette = {{r,g,b},...} 8–16 สี) คืนค่าเลขสีเริ่มที่ 0
 function DP.nearest(palette, r, g, b)
   local best, bd = 0, math.huge
   for i, c in ipairs(palette) do
@@ -71,13 +71,13 @@ function DP.encodePoints(grid)
   return "[\n" .. table.concat(out, ",\n") .. "\n]", #keys
 end
 
--- อ่านข้อความจากเซิร์ฟเวอร์: บรรทัด date, number, theme, แล้วสี 8 บรรทัด
+-- อ่านข้อความจากเซิร์ฟเวอร์: บรรทัด date, number, theme, แล้วสีบรรทัดละสี (8–16 สี)
 function DP.parseDay(text)
   local lines = {}
   for line in (text or ""):gmatch("[^\r\n]+") do lines[#lines + 1] = line end
-  if #lines < 11 or not lines[1]:match("^%d%d%d%d%-%d%d%-%d%d$") then return nil end
+  if #lines < 5 or not lines[1]:match("^%d%d%d%d%-%d%d%-%d%d$") then return nil end
   local info = { date = lines[1], number = tonumber(lines[2]), theme = lines[3], hex = {}, palette = {} }
-  for i = 4, 11 do
+  for i = 4, #lines do
     local h = lines[i]:match("^#?(%x%x%x%x%x%x)$")
     if not h then return nil end
     info.hex[#info.hex + 1] = "#" .. h
@@ -128,7 +128,7 @@ local function copyToClipboard(text)
 end
 
 local function setPalette(spr, info)
-  local pal = Palette(9)
+  local pal = Palette(1 + #info.palette)
   pal:setColor(0, Color { r = 0, g = 0, b = 0, a = 0 })
   for i, c in ipairs(info.palette) do pal:setColor(i, Color { r = c[1], g = c[2], b = c[3], a = 255 }) end
   spr:setPalette(pal)
@@ -172,7 +172,7 @@ local function recall(spr)
     info.hex[#info.hex + 1] = "#" .. h
     info.palette[#info.palette + 1] = { tonumber(h:sub(1, 2), 16), tonumber(h:sub(3, 4), 16), tonumber(h:sub(5, 6), 16) }
   end
-  return #info.palette == 8 and info or nil
+  return #info.palette >= 2 and info or nil
 end
 
 -- อ่านพิกเซลจากเลเยอร์ที่กำหนด (กลุ่มเลเยอร์ = รวมเลเยอร์ลูกที่มองเห็น) แล้วแปลงเป็นลำดับสี 0-7
@@ -323,7 +323,7 @@ dlg:button {
     loadReference(spr, serverUrl(), info)
     app.layer = spr.layers[#spr.layers]
     app.refresh()
-    app.alert { title = "Daily Paint", text = { "DAY " .. tostring(info.number) .. " · " .. (info.theme or ""), "วาดในเลเยอร์ Drawing ด้วย 8 สีนี้ แล้วเลือกเลเยอร์ กด Upload selected layer" } }
+    app.alert { title = "Daily Paint", text = { "DAY " .. tostring(info.number) .. " · " .. (info.theme or ""), "วาดในเลเยอร์ Drawing ด้วย " .. #info.palette .. " สีของวันนี้ แล้วเลือกเลเยอร์ กด Upload selected layer" } }
   end
 }
 dlg:newrow()

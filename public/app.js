@@ -99,7 +99,7 @@ async function loadCanvas() {
     const d = await api('/canvas/today');
     const firstDay = !canvas || canvas.day !== d.day;
     canvas = d;
-    server = new Map(d.pixels.map(([n, p]) => [n >> 3, { c: n & 7, p }]));
+    server = new Map(d.pixels.map(([n, p]) => [n >> 4, { c: n & 15, p }]));
     if (firstDay) { pending = new Map(); undoS = []; redoS = []; sel = null; renderPal(); }
     $('dayNo').textContent = 'DAY ' + d.number;
     applyDayColors(d.palette);
@@ -164,6 +164,7 @@ function renderPainters() {
     : `<span class="lbl">${esc(t('paint.nobody'))}</span>`;
 }
 function renderPal() {
+  $('pal').dataset.n = canvas.palette.length;
   $('pal').innerHTML = canvas.palette.map((h, i) => `<button role="radio" aria-checked="${i === color}" aria-label="${esc(t('paint.color', i + 1))}" title="${esc(t('paint.colorT', i + 1))}" data-c="${i}" class="${i === color ? 'on' : ''}" style="background:${esc(h)}"></button>`).join('');
 }
 function setColor(i) { color = i; renderPal(); if (tool !== 'brush') setTool('brush'); }
@@ -456,7 +457,7 @@ addEventListener('keydown', e => {
   else if (k === '+' || k === '=') zoomBy(1); else if (k === '-') zoomBy(-1);
   else if (k === 'escape') { sel = null; showSel(); cancelStamp(); }
   else if (k === 'delete' || k === 'backspace') { if (sel) { e.preventDefault(); eraseSelection(); } }
-  else if (/^[1-8]$/.test(k)) setColor(+k - 1);
+  else if (/^[0-9]$/.test(k)) { const c = k === '0' ? 9 : +k - 1; if (canvas && c < canvas.palette.length) setColor(c); }
 });
 addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; $('stage').classList.toggle('panning', tool === 'move'); } });
 
@@ -536,16 +537,17 @@ $('ovOn').onchange = e => { if ($('ovImg').src) $('ovImg').style.display = e.tar
 $('ovReal').onchange = placeOverlay;
 $('mineOnly').onchange = e => { mineOnly = e.target.checked; draw(); };
 
-// ---- วางโค้ดจากสคริปต์ Aseprite: DP1;วันที่;x;y;w;h;ข้อมูล run-length ([จำนวน]ตัวอักษร: a-h = สี 0-7, . = ว่าง)
+// ---- วางโค้ดจากสคริปต์ Aseprite: DP1;วันที่;x;y;w;h;ข้อมูล run-length ([จำนวน]ตัวอักษร: a-p = สี 0-15, . = ว่าง)
 function decodeDP(text) {
-  const m = String(text).trim().replace(/\s+/g, '').match(/^DP1;(\d{4}-\d{2}-\d{2});(\d+);(\d+);(\d+);(\d+);([0-9a-h.]+)$/);
+  const m = String(text).trim().replace(/\s+/g, '').match(/^DP1;(\d{4}-\d{2}-\d{2});(\d+);(\d+);(\d+);(\d+);([0-9a-p.]+)$/);
   if (!m) return null;
   const [, date, x0, y0, w, h] = m.map((v, i) => (i >= 2 && i <= 5 ? +v : v));
   if (w < 1 || h < 1 || x0 + w > W || y0 + h > W) return null;
-  const cells = [], re = /(\d*)([a-h.])/g; let r, k = 0;
+  const cells = [], re = /(\d*)([a-p.])/g; let r, k = 0;
   while ((r = re.exec(m[6]))) {
     const n = r[1] ? +r[1] : 1, ch = r[2];
     if (n < 1 || k + n > w * h) return null;
+    if (ch !== '.' && ch.charCodeAt(0) - 97 >= canvas.palette.length) return null;
     if (ch !== '.') for (let j = 0; j < n; j++) cells.push([x0 + (k + j) % w, y0 + Math.floor((k + j) / w), ch.charCodeAt(0) - 97]);
     k += n;
   }

@@ -66,7 +66,7 @@ const D = {
   'paint.tip': ['คีย์ลัดแบบ Aseprite: B ดินสอ · E ยางลบ · L เส้น · U สี่เหลี่ยม · Shift+U วงรี · G ถังสี · M เลือก · I ดูดสี · [ ] ขนาดแปรง · คลิกขวาลบ · ค้าง Space เลื่อน', 'Aseprite-style keys: B pencil · E eraser · L line · U rectangle · Shift+U ellipse · G bucket · M marquee · I eyedropper · [ ] brush size · right-click erases · hold Space to pan'],
   'paint.painters': ['นักวาดวันนี้', "Today's painters"], 'paint.nobody': ['ยังไม่มีใครวาดวันนี้', 'Nobody has painted today yet'],
   'paint.you': ['คุณ', 'You'], 'paint.painter': ['นักวาด', 'Painter'], 'paint.by': ['วาดโดย', 'painted by'],
-  'paint.color': ['สีที่ {n}', 'Color {n}'], 'paint.colorT': ['สีที่ {n} (ปุ่ม {n})', 'Color {n} (key {n})'], 'paint.palette': ['จานสีวันนี้', "Today's palette"],
+  'paint.color': ['สีที่ {n}', 'Color {n}'], 'paint.colorT': ['สีที่ {n}', 'Color {n}'], 'paint.palette': ['จานสีวันนี้', "Today's palette"],
   'paint.quota': ['พิกเซลวันนี้ครบโควตาแล้ว ลบของตัวเองเพื่อย้ายตำแหน่งได้', "You've used today's pixels. Erase your own to move them."],
   'paint.notPainter': ['บัญชีนี้ยังไม่ใช่นักวาด ให้ผู้ดูแลตั้งสิทธิ์ให้ก่อน', 'This account is not a painter yet. Ask the admin to set it.'],
   'paint.closed': ['แคนวาสนี้ปิดแล้ว', 'This canvas is closed'],
@@ -120,7 +120,7 @@ const ERR = {
   'ส่งพิกเซลมากเกินไปในครั้งเดียว': 'Too many pixels in one save', 'อีเมลนี้มีบัญชีแล้ว': 'This email already has an account',
   'อีเมลหรือรหัสผ่านไม่ถูกต้อง': 'Wrong email or password', 'อีเมลไม่ถูกต้อง': 'Invalid email', 'แก้ได้เฉพาะแคนวาสที่ยังไม่ปิด': 'Only open canvases can be changed', 'เปลี่ยนจานสีได้เฉพาะแคนวาสที่ยังไม่มีใครวาด': 'The palette can only change before anyone paints',
   'แคนวาสวันนี้ปิดแล้ว': "Today's canvas is closed", 'โทเคนไม่ถูกต้องหรือหมดอายุ': 'Your session expired. Please log in again.', 'ไม่พบคำสั่งซื้อ': 'Order not found',
-  'ไม่พบบัญชีนี้แล้ว': 'Account not found', 'ไม่พบผู้ใช้': 'User not found', 'ไม่พบไฟล์': 'File not found', 'ไม่มีสิทธิ์ทำรายการนี้': "You don't have permission for this", 'ไฟล์รูปไม่ถูกต้อง': 'Invalid image file', 'จานสีไม่ตรงกับแคนวาสวันนี้ โหลดจานสีของวันนี้ใหม่ก่อนส่ง': "The palette doesn't match today's canvas. Reload today's palette first.", 'รูปใหญ่เกินไป (สูงสุด 1.5 MB)': 'Image too large (max 1.5 MB)', 'รหัสผ่านปัจจุบันไม่ถูกต้อง': 'Current password is wrong', 'เปลี่ยนชื่อได้ 30 วันครั้ง': 'You can change your name once every 30 days',
+  'ไม่พบบัญชีนี้แล้ว': 'Account not found', 'ไม่พบผู้ใช้': 'User not found', 'ไม่พบไฟล์': 'File not found', 'ไม่มีสิทธิ์ทำรายการนี้': "You don't have permission for this", 'ไฟล์รูปไม่ถูกต้อง': 'Invalid image file', 'วันนี้มีสี 0–': 'Today has colors 0–', 'จานสีไม่ตรงกับแคนวาสวันนี้ โหลดจานสีของวันนี้ใหม่ก่อนส่ง': "The palette doesn't match today's canvas. Reload today's palette first.", 'รูปใหญ่เกินไป (สูงสุด 1.5 MB)': 'Image too large (max 1.5 MB)', 'รหัสผ่านปัจจุบันไม่ถูกต้อง': 'Current password is wrong', 'เปลี่ยนชื่อได้ 30 วันครั้ง': 'You can change your name once every 30 days',
   'เซิร์ฟเวอร์ขัดข้อง ลองใหม่อีกครั้ง': 'Server error. Please try again.', 'เกิดข้อผิดพลาด': 'Something went wrong', 'ทำรายการถี่เกินไป รอสักครู่แล้วลองใหม่': 'Too many requests. Please wait a moment and try again.', 'ใส่รหัสผิดหลายครั้ง รอ 15 นาทีแล้วลองใหม่': 'Too many wrong passwords. Please wait 15 minutes and try again.',
 };
 
@@ -140,6 +140,7 @@ window.I18N = {
     if (lang === 'th' || !msg) return msg;
     if (ERR[msg]) return ERR[msg];
     let m = msg.match(/^เกินโควตา ([\d,]+) พิกเซลต่อวัน$/); if (m) return `Over the daily limit of ${m[1]} pixels`;
+    m = msg.match(/^วันนี้มีสี 0–(\d+) เท่านั้น$/); if (m) return `Today only has colors 0–${m[1]}`;
     m = msg.match(/^ถอนขั้นต่ำ ([\d.]+) บาท$/); if (m) return `Minimum payout is ${m[1]} THB`;
     return msg;
   },

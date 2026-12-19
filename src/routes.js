@@ -160,8 +160,8 @@ async function canvasPayload(day, withPixels) {
   if (withPixels) {
     const { rows } = await q(
       `SELECT p.x,p.y,p.color,p.painter_id FROM pixels p WHERE p.day=$1`, [day]);
-    // ส่งแบบย่อ: ตำแหน่ง*8+สี และรหัสนักวาด เพื่อลดขนาดข้อมูล
-    out.pixels = rows.map(r => [(r.y * 256 + r.x) * 8 + r.color, r.painter_id]);
+    // ส่งแบบย่อ: ตำแหน่ง*16+สี และรหัสนักวาด เพื่อลดขนาดข้อมูล
+    out.pixels = rows.map(r => [(r.y * 256 + r.x) * 16 + r.color, r.painter_id]);
     const ids = [...new Set(rows.map(r => r.painter_id))];
     const us = ids.length ? (await q(`SELECT id, display_name, avatar_ver, avatar IS NOT NULL AS has FROM users WHERE id = ANY($1)`, [ids])).rows : [];
     out.painters = Object.fromEntries(us.map(u => [u.id, u.display_name]));
@@ -182,15 +182,16 @@ api.post('/canvas/today/pixels', allowAse, requireAuth, requireRole('painter', '
   const erase = Array.isArray(req.body?.erase) ? req.body.erase : [];
   if (set.length + erase.length > 20000) return bad(res, 'ส่งพิกเซลมากเกินไปในครั้งเดียว');
   const okXY = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < 256 && y < 256;
-  for (const p of set) if (!Array.isArray(p) || !okXY(p[0], p[1]) || !Number.isInteger(p[2]) || p[2] < 0 || p[2] > 7) return bad(res, 'ข้อมูลพิกเซลไม่ถูกต้อง');
+  for (const p of set) if (!Array.isArray(p) || !okXY(p[0], p[1]) || !Number.isInteger(p[2]) || p[2] < 0 || p[2] > 15) return bad(res, 'ข้อมูลพิกเซลไม่ถูกต้อง');
   for (const p of erase) if (!Array.isArray(p) || !okXY(p[0], p[1])) return bad(res, 'ข้อมูลพิกเซลไม่ถูกต้อง');
   const day = dayKey();
   // ถ้าส่งวันที่มาด้วย (เช่น จากสคริปต์ Aseprite) ต้องเป็นวันนี้ เพราะสีอ้างอิงจานสีของวันนั้น
   if (req.body?.day !== undefined && req.body.day !== day) return bad(res, 'จานสีไม่ตรงกับแคนวาสวันนี้ โหลดจานสีของวันนี้ใหม่ก่อนส่ง', 409);
   await ensureCanvas(day);
   const result = await tx(async c => {
-    const cv = (await c.query(`SELECT status FROM canvases WHERE day=$1 FOR UPDATE`, [day])).rows[0];
+    const cv = (await c.query(`SELECT status, palette FROM canvases WHERE day=$1 FOR UPDATE`, [day])).rows[0];
     if (cv.status !== 'open') return { error: 'แคนวาสวันนี้ปิดแล้ว' };
+    if (set.some(p => p[2] >= cv.palette.length)) return { error: `วันนี้มีสี 0–${cv.palette.length - 1} เท่านั้น` };
     // ลบได้เฉพาะพิกเซลของตัวเอง (ส่งเป็นชุดเดียว เร็วกว่าทีละช่อง)
     if (erase.length)
       await c.query(

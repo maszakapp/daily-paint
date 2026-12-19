@@ -153,7 +153,7 @@ body.painter .painter-only,body.admin .painter-only,body.admin .admin-only,body.
 .stats div{background:var(--soft);border-radius:16px;padding:14px}
 .stats div b{display:block;font:900 22px/1.2 var(--disp)}
 .stats div span{font-size:13px}
-#admPal{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+#admPal{display:grid;grid-template-columns:repeat(auto-fill,minmax(30px,1fr));gap:6px}
 #admPal span{border-radius:50%!important;border:2px solid var(--hair)!important}
 .pos{color:#1f9d57}.neg{color:#d6343a}
 dialog{border:1px solid var(--hair);border-radius:26px;background:var(--card);color:var(--ink);width:min(420px,92vw);padding:26px;box-shadow:0 40px 80px -30px #000a}
@@ -216,3 +216,9 @@ textarea{width:100%;border:1px solid var(--hair);border-radius:12px;padding:10px
 
 .painter-card{display:none}body.painter .painter-card,body.admin .painter-card{display:block}
 #aseTok{font:13px/1.4 ui-monospace,Menlo,monospace}
+
+/* จานสีมากกว่า 10 สี: ทำวงสีให้เล็กลงเพื่อให้พอดีแถบล่าง */
+.pal[data-n="11"] button,.pal[data-n="12"] button,.pal[data-n="13"] button{width:36px;height:36px}
+.pal[data-n="14"] button,.pal[data-n="15"] button,.pal[data-n="16"] button{width:32px;height:32px}
+.pal[data-n="14"],.pal[data-n="15"],.pal[data-n="16"]{gap:5px}
+@media(max-width:520px){.pal[data-n] button{width:30px;height:30px}.pal{gap:4px}}

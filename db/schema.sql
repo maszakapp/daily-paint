@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS canvases (
   day           DATE PRIMARY KEY,
   theme         TEXT NOT NULL,          -- ธีมภาษาไทย
   theme_en      TEXT,                   -- ธีมภาษาอังกฤษ
-  palette       TEXT[] NOT NULL,       -- 8 สีของวันนั้น
+  palette       TEXT[] NOT NULL,       -- จานสีของวันนั้น (8–16 สี สุ่มรายวัน)
   status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','on_sale','closed')),
   price_satang  INTEGER NOT NULL,
   locked_at     TIMESTAMPTZ,
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS pixels (
   day        DATE NOT NULL REFERENCES canvases(day),
   x          SMALLINT NOT NULL CHECK (x BETWEEN 0 AND 255),
   y          SMALLINT NOT NULL CHECK (y BETWEEN 0 AND 255),
-  color      SMALLINT NOT NULL CHECK (color BETWEEN 0 AND 7),
+  color      SMALLINT NOT NULL CHECK (color BETWEEN 0 AND 15),
   painter_id INTEGER NOT NULL REFERENCES users(id),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (day, x, y)
@@ -129,3 +129,7 @@ CREATE TABLE IF NOT EXISTS ase_tokens (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   last_used  TIMESTAMPTZ
 );
+
+-- จานสีรายวันมี 8–16 สี: ขยายช่วงเลขสีของตารางเดิม
+ALTER TABLE pixels DROP CONSTRAINT IF EXISTS pixels_color_check;
+ALTER TABLE pixels ADD CONSTRAINT pixels_color_check CHECK (color BETWEEN 0 AND 15);

@@ -13,7 +13,7 @@ function hslToHex(h, s, l) {
 
 // สร้างจานสี 8 สีที่เข้ากัน: เลือกโทนหลักแบบสุ่ม แล้วไล่ความสว่างจากเข้มไปสว่าง
 // มีสีเข้มไว้ตัดเส้น และสีสว่างไว้ทำไฮไลต์เสมอ
-export function generatePalette() {
+export function generatePalette(n = 8) {
   const base = rnd(0, 360);
   const schemes = {
     analogous: [0, 25, -25, 50],
@@ -22,17 +22,22 @@ export function generatePalette() {
     split: [0, 150, 210, 30],
   };
   const hues = pick(Object.values(schemes));
-  const lights = [14, 26, 38, 50, 60, 70, 80, 92];
+  // ไล่ความสว่างจากเข้ม (12) ถึงสว่าง (94) ตามจำนวนสี
+  const lights = Array.from({ length: n }, (_, i) => 12 + (82 * i) / (n - 1));
   const out = lights.map((l, i) => {
     const h = base + hues[i % hues.length] + rnd(-8, 8);
     const s = l < 20 || l > 88 ? rnd(25, 45) : rnd(50, 85);
-    return hslToHex(h, s, l + rnd(-3, 3));
+    return hslToHex(h, s, Math.min(96, Math.max(8, l + rnd(-2, 2))));
   });
-  return [...new Set(out)].length === 8 ? out : generatePalette();
+  return [...new Set(out)].length === n ? out : generatePalette(n);
 }
 
-// ครึ่งหนึ่งใช้จานสีคัดสรร ครึ่งหนึ่งสร้างใหม่
-export const randomPalette = () => (Math.random() < 0.5 ? [...pick(PALETTES)] : generatePalette());
+// สุ่มจำนวนสี 8–16 ทุกวัน; ถ้าได้ 8 สี ครึ่งหนึ่งใช้จานสีคัดสรร
+export function randomPalette() {
+  const n = 8 + Math.floor(Math.random() * 9);
+  if (n === 8 && Math.random() < 0.5) return [...pick(PALETTES)];
+  return generatePalette(n);
+}
 
 // สุ่มธีมที่ไม่ซ้ำกับธีมที่ใช้ไปเมื่อเร็วๆ นี้
 export function randomTheme(recentThemes = []) {
