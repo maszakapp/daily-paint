@@ -551,17 +551,34 @@ function decodeDP(text) {
   }
   return k === w * h ? { date, cells } : null;
 }
+// รูปแบบ JSON แบบ BasePaint: [{"point":{"x":5,"y":67},"color":1}, ...]
+function decodePoints(text) {
+  let arr;
+  try { arr = JSON.parse(String(text).trim()); } catch { return null; }
+  if (!Array.isArray(arr) || !arr.length || arr.length > W * W) return null;
+  const n = canvas.palette.length, seen = new Map(), bad = { range: 0 };
+  for (const p of arr) {
+    const x = p?.point?.x, y = p?.point?.y, c = p?.color;
+    if (![x, y, c].every(Number.isInteger) || x < 0 || y < 0 || x >= W || y >= W || c < 0) return null;
+    if (c >= n) { bad.range++; continue; }
+    seen.set(y * W + x, [x, y, c]);
+  }
+  return { date: null, cells: [...seen.values()], skipped: bad.range };
+}
 $('codeBtn').onclick = () => { if (canEdit()) { $('codeIn').value = ''; $('codeD').showModal(); setTimeout(() => $('codeIn').focus(), 50); } };
 $('codeF').onsubmit = e => {
   e.preventDefault();
-  const d = decodeDP($('codeIn').value);
+  const raw = $('codeIn').value;
+  const d = raw.trim().startsWith('[') ? decodePoints(raw) : decodeDP(raw);
   if (!d) { toast(t('code.bad'), true); return; }
-  if (d.date !== canvas.day) { toast(t('code.wrongDay', { a: d.date, b: canvas.day }), true); return; }
+  if (d.date && d.date !== canvas.day) { toast(t('code.wrongDay', { a: d.date, b: canvas.day }), true); return; }
+  if (d.skipped) toast(t('code.skipped', { n: d.skipped.toLocaleString(), m: canvas.palette.length - 1 }), true);
+  if (!d.cells.length) return;
   $('codeD').close();
   begin();
   for (const [x, y, c] of d.cells) paintAt(x, y, false, c);
   const n = stroke.size; commit(); draw();
-  toast(t('code.placed', n.toLocaleString()));
+  if (!d.skipped) toast(t('code.placed', n.toLocaleString()));
 };
 
 // ---- วางภาพลงแคนวาส (เช่น ภาพที่วาดใน Aseprite): แปลงสีเป็นจานสีของวันนี้ แล้วคลิกวาง
@@ -763,10 +780,24 @@ function showSettings() {
   if (!me) { needLogin(); return; }
   $('setAv').src = avatarURL(me.id, me.avatar_ver);
   $('nameIn').value = me.display_name; $('setEmail').textContent = me.email;
+  aseStatus();
   const next = me.name_next_change && new Date(me.name_next_change) > new Date() ? new Date(me.name_next_change) : null;
   $('nameIn').disabled = !!next; $('nameF').querySelector('button').disabled = !!next;
   $('nameRule').textContent = next ? t('set.nameNext', next.toLocaleDateString(L(), { day: 'numeric', month: 'long', year: 'numeric' })) : t('set.nameRule');
 }
+async function aseStatus() {
+  if (!me || (me.role !== 'painter' && me.role !== 'admin')) return;
+  try { const r = await api('/me/ase-token'); $('aseStatus').textContent = r.n ? t('ase.statusN', r.n) : t('ase.statusNone'); } catch {}
+}
+$('aseNew').onclick = async () => {
+  try { const r = await api('/me/ase-token', { method: 'POST' }); $('aseTok').value = r.token; $('aseShow').hidden = false; aseStatus(); } catch (er) { toast(er.message, true); }
+};
+$('aseCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('aseTok').value); toast(t('ase.copied')); } catch { $('aseTok').select(); }
+};
+$('aseRevoke').onclick = async () => {
+  try { await api('/me/ase-token', { method: 'DELETE' }); $('aseShow').hidden = true; $('aseTok').value = ''; toast(t('ase.revoked')); aseStatus(); } catch (er) { toast(er.message, true); }
+};
 function applyMe(u) { me = u; setAuth({ user: u }); showSettings(); }
 $('nameF').onsubmit = async e => { e.preventDefault(); try { applyMe((await api('/me', { method: 'PATCH', body: { display_name: $('nameIn').value } })).user); toast(t('set.saved')); } catch (er) { toast(er.message, true); } };
 $('avUp').onclick = () => $('avFile').click();

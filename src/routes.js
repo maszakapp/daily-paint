@@ -3,7 +3,8 @@ import sharp from 'sharp';
 import bcrypt from 'bcryptjs';
 import { q, tx } from './db.js';
 import { config } from './config.js';
-import { signToken, requireAuth, requireRole, signDownload, verifyDownload } from './auth.js';
+import { signToken, requireAuth, requireRole, signDownload, verifyDownload, allowAse, hashAseToken } from './auth.js';
+import crypto from 'node:crypto';
 import { dayKey, dayStartMs, addDays, dayNumber } from './day.js';
 import { ensureCanvas } from './jobs.js';
 import { randomPalette } from './random.js';
@@ -67,7 +68,7 @@ api.post('/auth/login', rateLimit({ name: 'login', max: 20, windowMs: 15 * 60e3 
   res.json({ token: signToken(u), user: publicUser(u) });
 }));
 
-api.get('/me', requireAuth, wrap(async (req, res) => {
+api.get('/me', allowAse, requireAuth, wrap(async (req, res) => {
   let u = (await q(`SELECT * FROM users WHERE id=$1`, [req.user.id])).rows[0];
   if (!u) return bad(res, 'ไม่พบผู้ใช้', 404);
   u = await promoteIfListed(u);
@@ -124,6 +125,28 @@ api.post('/me/password', requireAuth, rateLimit({ name: 'passwd', max: 10, windo
   res.json({ ok: true });
 }));
 
+// ---------- รหัสเชื่อม Aseprite ----------
+api.post('/me/ase-token', requireAuth, rateLimit({ name: 'asetok', max: 10, windowMs: 3600e3, by: 'user' }), wrap(async (req, res) => {
+  const token = 'dp_' + crypto.randomBytes(24).toString('base64url');
+  await q(`INSERT INTO ase_tokens (user_id, token_hash) VALUES ($1,$2)`, [req.user.id, hashAseToken(token)]);
+  res.json({ token }); // แสดงครั้งเดียว ระบบเก็บแค่ค่า hash
+}));
+api.get('/me/ase-token', requireAuth, wrap(async (req, res) => {
+  const { rows } = await q(`SELECT COUNT(*)::int AS n, MAX(last_used) AS last_used FROM ase_tokens WHERE user_id=$1`, [req.user.id]);
+  res.json(rows[0]);
+}));
+api.delete('/me/ase-token', requireAuth, wrap(async (req, res) => {
+  await q(`DELETE FROM ase_tokens WHERE user_id=$1`, [req.user.id]);
+  res.json({ ok: true });
+}));
+// โควตาวันนี้ (สคริปต์ Aseprite ใช้แสดงก่อนส่ง) ตอบเป็นข้อความ: วันที่, ชื่อ, สิทธิ์, ใช้ไปแล้ว, โควตา
+api.get('/aseprite/me', allowAse, requireAuth, wrap(async (req, res) => {
+  const day = dayKey();
+  const u = (await q(`SELECT display_name, role FROM users WHERE id=$1`, [req.user.id])).rows[0];
+  const used = (await q(`SELECT COUNT(*)::int AS n FROM pixels WHERE day=$1 AND painter_id=$2`, [day, req.user.id])).rows[0].n;
+  res.type('text/plain; charset=utf-8').send([day, u.display_name, u.role, used, config.dailyPixelLimit].join('\n') + '\n');
+}));
+
 // ---------- แคนวาส ----------
 async function canvasPayload(day, withPixels) {
   const cv = (await q(`SELECT * FROM canvases WHERE day=$1`, [day])).rows[0];
@@ -154,7 +177,7 @@ api.get('/canvas/today', wrap(async (req, res) => {
 }));
 
 // วาด/ลบพิกเซล (เฉพาะนักวาด) — โควตาและสิทธิ์ตรวจที่เซิร์ฟเวอร์
-api.post('/canvas/today/pixels', requireAuth, requireRole('painter', 'admin'), rateLimit({ name: 'paint', max: 60, windowMs: 60e3, by: 'user' }), wrap(async (req, res) => {
+api.post('/canvas/today/pixels', allowAse, requireAuth, requireRole('painter', 'admin'), rateLimit({ name: 'paint', max: 60, windowMs: 60e3, by: 'user' }), wrap(async (req, res) => {
   const set = Array.isArray(req.body?.set) ? req.body.set : [];
   const erase = Array.isArray(req.body?.erase) ? req.body.erase : [];
   if (set.length + erase.length > 20000) return bad(res, 'ส่งพิกเซลมากเกินไปในครั้งเดียว');
@@ -162,6 +185,8 @@ api.post('/canvas/today/pixels', requireAuth, requireRole('painter', 'admin'), r
   for (const p of set) if (!Array.isArray(p) || !okXY(p[0], p[1]) || !Number.isInteger(p[2]) || p[2] < 0 || p[2] > 7) return bad(res, 'ข้อมูลพิกเซลไม่ถูกต้อง');
   for (const p of erase) if (!Array.isArray(p) || !okXY(p[0], p[1])) return bad(res, 'ข้อมูลพิกเซลไม่ถูกต้อง');
   const day = dayKey();
+  // ถ้าส่งวันที่มาด้วย (เช่น จากสคริปต์ Aseprite) ต้องเป็นวันนี้ เพราะสีอ้างอิงจานสีของวันนั้น
+  if (req.body?.day !== undefined && req.body.day !== day) return bad(res, 'จานสีไม่ตรงกับแคนวาสวันนี้ โหลดจานสีของวันนี้ใหม่ก่อนส่ง', 409);
   await ensureCanvas(day);
   const result = await tx(async c => {
     const cv = (await c.query(`SELECT status FROM canvases WHERE day=$1 FOR UPDATE`, [day])).rows[0];

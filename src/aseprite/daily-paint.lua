@@ -1,7 +1,9 @@
 -- ============================================================
 --  Daily Paint for Aseprite
---  ใส่เลข DAY → โหลดจานสีของวันนั้น + แคนวาส 256x256
---  วาดเสร็จ → Export code → วางโค้ดในเว็บ (ปุ่ม "วางโค้ดจาก Aseprite")
+--  ใส่เลข DAY → โหลดจานสีของวันนั้น + แคนวาสปัจจุบัน (256x256)
+--  เลือกเลเยอร์ → นับพิกเซล/เช็กโควตา → ส่งขึ้นเว็บได้ทันที
+--  (ต้องใส่ "รหัสเชื่อม Aseprite" จากหน้า ตั้งค่า บนเว็บ ครั้งเดียว)
+--  หรือ Copy code แล้ววางในเว็บที่ปุ่ม "วางโค้ดจาก Aseprite"
 --
 --  ติดตั้ง: Aseprite > File > Scripts > Open Scripts Folder
 --          วางไฟล์นี้ลงไป แล้วกด File > Scripts > Rescan Scripts Folder
@@ -54,6 +56,19 @@ function DP.nearest(palette, r, g, b)
     if d < bd then best, bd = i - 1, d end
   end
   return best
+end
+
+-- รูปแบบ JSON แบบ BasePaint (บรรทัดละจุด): [{"point":{"x":5,"y":67},"color":1}, ...]
+-- เรียงจากบนลงล่าง ซ้ายไปขวา
+function DP.encodePoints(grid)
+  local keys = {}
+  for i, _ in pairs(grid) do keys[#keys + 1] = i end
+  table.sort(keys)
+  local out = {}
+  for k, i in ipairs(keys) do
+    out[k] = string.format('{"point":{"x":%d,"y":%d},"color":%d}', i % CANVAS, i // CANVAS, grid[i])
+  end
+  return "[\n" .. table.concat(out, ",\n") .. "\n]", #keys
 end
 
 -- อ่านข้อความจากเซิร์ฟเวอร์: บรรทัด date, number, theme, แล้วสี 8 บรรทัด
@@ -160,38 +175,48 @@ local function recall(spr)
   return #info.palette == 8 and info or nil
 end
 
--- รวมทุกเลเยอร์ที่มองเห็น (ยกเว้นเลเยอร์อ้างอิง) จากบนลงล่าง แล้วแปลงเป็นลำดับสี
-local function collectGrid(spr, frame, info)
+-- อ่านพิกเซลจากเลเยอร์ที่กำหนด (กลุ่มเลเยอร์ = รวมเลเยอร์ลูกที่มองเห็น) แล้วแปลงเป็นลำดับสี 0-7
+-- คืนค่า grid และสถิติ: total, approx (สีไม่ตรงจานสีเป๊ะ), outside (อยู่นอกแคนวาส)
+local function collectGrid(spr, frame, info, layers)
   local grid, pc = {}, app.pixelColor
+  local st = { total = 0, approx = 0, outside = 0 }
   local indexed = spr.colorMode == ColorMode.INDEXED
   local spal = spr.palettes[1]
-  local function visit(layers)
-    for li = #layers, 1, -1 do
-      local layer = layers[li]
-      if layer.isVisible and layer.name ~= REF_LAYER then
+  local exact = {}
+  for _, c in ipairs(info.palette) do exact[c[1] * 65536 + c[2] * 256 + c[3]] = true end
+  local function visit(list, onlyVisible)
+    for li = #list, 1, -1 do
+      local layer = list[li]
+      if layer.name ~= REF_LAYER and (layer.isVisible or not onlyVisible) then
         if layer.isGroup then
-          visit(layer.layers)
+          visit(layer.layers, true)
         elseif layer.isImage then
           local cel = layer:cel(frame)
           if cel then
             local img, pos = cel.image, cel.position
             for it in img:pixels() do
-              local x, y = it.x + pos.x, it.y + pos.y
-              if x >= 0 and y >= 0 and x < CANVAS and y < CANVAS then
-                local i = y * CANVAS + x
-                if grid[i] == nil then
-                  local v = it()
-                  local r, g, b, a
-                  if indexed then
-                    if v ~= spr.transparentColor then
-                      local c = spal:getColor(v); r, g, b, a = c.red, c.green, c.blue, c.alpha
-                    end
-                  elseif spr.colorMode == ColorMode.GRAY then
-                    r = pc.grayaV(v); g, b, a = r, r, pc.grayaA(v)
-                  else
-                    r, g, b, a = pc.rgbaR(v), pc.rgbaG(v), pc.rgbaB(v), pc.rgbaA(v)
+              local v = it()
+              local r, g, b, a
+              if indexed then
+                if v ~= spr.transparentColor then
+                  local c = spal:getColor(v); r, g, b, a = c.red, c.green, c.blue, c.alpha
+                end
+              elseif spr.colorMode == ColorMode.GRAY then
+                r = pc.grayaV(v); g, b, a = r, r, pc.grayaA(v)
+              else
+                r, g, b, a = pc.rgbaR(v), pc.rgbaG(v), pc.rgbaB(v), pc.rgbaA(v)
+              end
+              if a and a >= 128 then
+                local x, y = it.x + pos.x, it.y + pos.y
+                if x >= 0 and y >= 0 and x < CANVAS and y < CANVAS then
+                  local i = y * CANVAS + x
+                  if grid[i] == nil then
+                    grid[i] = DP.nearest(info.palette, r, g, b)
+                    st.total = st.total + 1
+                    if not exact[r * 65536 + g * 256 + b] then st.approx = st.approx + 1 end
                   end
-                  if a and a >= 128 then grid[i] = DP.nearest(info.palette, r, g, b) end
+                else
+                  st.outside = st.outside + 1
                 end
               end
             end
@@ -200,14 +225,66 @@ local function collectGrid(spr, frame, info)
       end
     end
   end
-  visit(spr.layers)
-  return grid
+  visit(layers, false)
+  return grid, st
+end
+
+-- นับว่าพิกเซลที่จะส่ง ไปทับพิกเซลที่มีอยู่แล้วบนเว็บกี่จุด (ดูจากเลเยอร์อ้างอิง)
+local function countOverlap(spr, grid)
+  local ref = findRef(spr)
+  local cel = ref and ref:cel(1)
+  if not cel then return nil end
+  local img, pos, pc, n = cel.image, cel.position, app.pixelColor, 0
+  for it in img:pixels() do
+    if pc.rgbaA(it()) > 0 then
+      local x, y = it.x + pos.x, it.y + pos.y
+      if grid[y * CANVAS + x] ~= nil then n = n + 1 end
+    end
+  end
+  return n
+end
+
+-- ---------- รหัสเชื่อมบัญชี (เก็บในเครื่องนี้เท่านั้น) ----------
+local function tokenFile()
+  local dir = app.fs.userConfigPath or app.fs.tempPath or "."
+  return app.fs.joinPath(dir, "daily-paint-token.txt")
+end
+local function loadToken()
+  local f = io.open(tokenFile(), "r")
+  if not f then return nil end
+  local t = (f:read("*a") or ""):match("(dp_[%w%-_]+)")
+  f:close()
+  return t
+end
+local function saveToken(t)
+  local f = io.open(tokenFile(), "w")
+  if f then f:write(t or ""); f:close() end
 end
 
 -- ---------- หน้าต่างหลัก ----------
 local dlg = Dialog { title = "Daily Paint" }
 
 local function serverUrl() return (dlg.data.server or SERVER):gsub("/+$", "") end
+
+-- เรียก API พร้อมรหัสเชื่อม คืนค่า (รหัส HTTP, เนื้อหา)
+local function api(method, path, token, bodyFile)
+  local cmd = "curl -sS -X " .. method .. " -H " .. q("Authorization: Bearer " .. token)
+  if bodyFile then cmd = cmd .. " -H " .. q("Content-Type: application/json") .. " --data-binary @" .. q(bodyFile) end
+  cmd = cmd .. " -w " .. q("\n%{http_code}") .. " " .. q(serverUrl() .. path)
+  local out = sh(cmd) or ""
+  local body, code = out:match("^(.*)\n(%d%d%d)%s*$")
+  return tonumber(code) or 0, body or out
+end
+local function jsonError(body) return (body or ""):match('"error"%s*:%s*"(.-)"') end
+
+-- ข้อมูลบัญชี + โควตาวันนี้
+local function fetchMe(token)
+  local code, body = api("GET", "/api/aseprite/me", token)
+  if code ~= 200 then return nil, jsonError(body) or ("HTTP " .. code) end
+  local l = {}
+  for line in body:gmatch("[^\r\n]+") do l[#l + 1] = line end
+  return { date = l[1], name = l[2], role = l[3], used = tonumber(l[4]) or 0, limit = tonumber(l[5]) or 0 }
+end
 
 local function getDay()
   local n = tonumber(dlg.data.day or "")
@@ -220,9 +297,19 @@ local function getDay()
   return info
 end
 
+local function fmt(n) local s = tostring(math.floor(n)); return s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "") end
+
+local function accountLabel()
+  local t = loadToken()
+  if not t then return "ยังไม่ได้เชื่อมบัญชี / Not connected" end
+  local me = fetchMe(t)
+  if not me then return "รหัสเชื่อมใช้ไม่ได้ / Token not valid" end
+  return string.format("%s · %s / %s px วันนี้", me.name, fmt(me.used), fmt(me.limit))
+end
+
 dlg:entry { id = "server", label = "Server", text = SERVER }
 dlg:number { id = "day", label = "DAY (ว่าง = วันนี้)", text = "", decimals = 0 }
-dlg:separator()
+dlg:separator { text = "แคนวาส / Canvas" }
 dlg:button {
   text = "1) New canvas + palette",
   onclick = function()
@@ -236,12 +323,12 @@ dlg:button {
     loadReference(spr, serverUrl(), info)
     app.layer = spr.layers[#spr.layers]
     app.refresh()
-    app.alert { title = "Daily Paint", text = { "DAY " .. tostring(info.number) .. " · " .. (info.theme or ""), "วาดในเลเยอร์ Drawing ด้วย 8 สีนี้ แล้วกด 3) Export code" } }
+    app.alert { title = "Daily Paint", text = { "DAY " .. tostring(info.number) .. " · " .. (info.theme or ""), "วาดในเลเยอร์ Drawing ด้วย 8 สีนี้ แล้วเลือกเลเยอร์ กด Upload selected layer" } }
   end
 }
 dlg:newrow()
 dlg:button {
-  text = "2) Palette → current sprite",
+  text = "Palette → current sprite",
   onclick = function()
     local spr = app.sprite or app.activeSprite
     if not spr then return app.alert("เปิดไฟล์ก่อน / Open a sprite first") end
@@ -263,29 +350,129 @@ dlg:button {
     app.refresh()
   end
 }
-dlg:separator()
+
+dlg:separator { text = "บัญชี / Account" }
+dlg:label { id = "acct", text = "…" }
+dlg:newrow()
 dlg:button {
-  text = "3) Export code",
+  text = "Connect account",
+  onclick = function()
+    local d = Dialog { title = "Connect Daily Paint" }
+    d:label { text = "เว็บ › ตั้งค่า › สร้างรหัสเชื่อม Aseprite แล้วคัดลอกมาวาง" }
+    d:entry { id = "tok", label = "Token", text = "" }
+    d:button { id = "ok", text = "Save", focus = true }
+    d:button { id = "cancel", text = "Cancel" }
+    d:show()
+    if not d.data.ok then return end
+    local t = (d.data.tok or ""):match("(dp_[%w%-_]+)")
+    if not t then return app.alert("รหัสต้องขึ้นต้นด้วย dp_ / Token must start with dp_") end
+    local me, err = fetchMe(t)
+    if not me then return app.alert { title = "Daily Paint", text = { "เชื่อมไม่สำเร็จ / Couldn't connect", err or "" } } end
+    saveToken(t)
+    dlg:modify { id = "acct", text = accountLabel() }
+    app.alert { title = "Daily Paint", text = { "เชื่อมบัญชีแล้ว: " .. me.name } }
+  end
+}
+dlg:button {
+  text = "Disconnect",
+  onclick = function()
+    saveToken("")
+    dlg:modify { id = "acct", text = accountLabel() }
+  end
+}
+
+dlg:separator { text = "ส่งเลเยอร์ / Export layer" }
+dlg:button {
+  text = "Upload selected layer",
   focus = true,
   onclick = function()
     local spr = app.sprite or app.activeSprite
-    if not spr then return app.alert("เปิดไฟล์ก่อน / Open a sprite first") end
+    local layer = app.layer or app.activeLayer
+    if not spr or not layer then return app.alert("เลือกเลเยอร์ก่อน / Select a layer first") end
+    if layer.name == REF_LAYER then return app.alert("เลเยอร์อ้างอิงส่งไม่ได้ เลือกเลเยอร์ที่คุณวาด / Pick your own layer, not the reference") end
+    local token = loadToken()
+    if not token then return app.alert("กด Connect account ก่อน / Press Connect account first") end
     local info = recall(spr) or getDay()
     if not info then return end
+    local me, err = fetchMe(token)
+    if not me then return app.alert { title = "Daily Paint", text = { "เชื่อมบัญชีไม่ได้ / Account error", err or "" } } end
+    if me.role ~= "painter" and me.role ~= "admin" then return app.alert("บัญชีนี้ยังไม่ใช่นักวาด / This account is not a painter yet") end
+    if info.date ~= me.date then
+      return app.alert { title = "Daily Paint", text = { "ไฟล์นี้ใช้จานสีของ " .. info.date .. " แต่แคนวาสวันนี้คือ " .. me.date, "กด Palette → current sprite (DAY ว่าง) แล้วลองใหม่" } }
+    end
     local frame = app.frame or app.activeFrame or 1
-    local grid = collectGrid(spr, frame, info)
-    local code, n = DP.encode(info.date, grid)
-    if not code then return app.alert("ยังไม่มีพิกเซล / Nothing drawn yet") end
-    local copied = copyToClipboard(code)
-    local file = tempFile("dailypaint-code-" .. info.date .. ".txt")
-    pcall(function() local f = io.open(file, "w"); f:write(code); f:close() end)
-    local out = Dialog { title = "Daily Paint code" }
-    out:label { text = string.format("%s · %d px%s", info.date, n, copied and " · copied!" or "") }
-    out:entry { id = "code", text = code }
-    out:label { text = "วางโค้ดนี้ในเว็บ: ปุ่ม 'วางโค้ดจาก Aseprite'" }
-    out:label { text = "Saved: " .. file }
-    out:button { text = "OK" }
-    out:show()
+    local grid, st = collectGrid(spr, frame, info, { layer })
+    if st.total == 0 then return app.alert("เลเยอร์นี้ยังไม่มีพิกเซล / This layer is empty") end
+    local overlap = countOverlap(spr, grid)
+    local remain = me.limit - me.used
+
+    local d = Dialog { title = "Upload: " .. layer.name }
+    d:label { text = "เลเยอร์ / Layer: " .. layer.name }
+    d:newrow(); d:label { text = "พิกเซลในเลเยอร์ / Pixels: " .. fmt(st.total) }
+    if st.approx > 0 then d:newrow(); d:label { text = "⚠ สีไม่ตรงจานสี (ปรับเป็นสีใกล้สุด) / Off-palette: " .. fmt(st.approx) } end
+    if st.outside > 0 then d:newrow(); d:label { text = "⚠ อยู่นอกแคนวาส (ไม่ส่ง) / Outside canvas: " .. fmt(st.outside) } end
+    if overlap and overlap > 0 then d:newrow(); d:label { text = "ทับพิกเซลที่มีอยู่แล้ว / Over existing pixels: " .. fmt(overlap) } end
+    d:newrow(); d:label { text = string.format("โควตาวันนี้ / Today: ใช้ไป %s / %s (เหลือ %s)", fmt(me.used), fmt(me.limit), fmt(remain)) }
+    if st.total > remain then d:newrow(); d:label { text = "⚠ อาจเกินโควตา: ถ้าเกิน ระบบจะไม่รับทั้งชุด / May exceed the quota" } end
+    d:button { id = "ok", text = "Upload", focus = true }
+    d:button { id = "copy", text = "Copy code instead" }
+    d:button { id = "cancel", text = "Cancel" }
+    d:show()
+
+    if d.data.copy then
+      local code = DP.encodePoints(grid)
+      local copied = copyToClipboard(code)
+      pcall(function() local f = io.open(tempFile("dailypaint-" .. layer.name:gsub("[^%w%-_]", "_") .. ".txt"), "w"); f:write(code); f:close() end)
+      return app.alert { title = "Daily Paint", text = { copied and "คัดลอกโค้ดแล้ว วางในเว็บที่ปุ่ม 'วางโค้ดจาก Aseprite'" or "คัดลอกไม่สำเร็จ ลองใช้ Upload แทน" } }
+    end
+    if not d.data.ok then return end
+
+    -- ส่งเป็นชุดละไม่เกิน 15,000 จุด
+    local cells = {}
+    for i, c in pairs(grid) do cells[#cells + 1] = { i % CANVAS, i // CANVAS, c } end
+    local sent, used = 0, me.used
+    for start = 1, #cells, 15000 do
+      local parts = {}
+      for k = start, math.min(start + 14999, #cells) do
+        local c = cells[k]
+        parts[#parts + 1] = "[" .. c[1] .. "," .. c[2] .. "," .. c[3] .. "]"
+      end
+      local file = tempFile("dailypaint-upload.json")
+      local f = io.open(file, "w")
+      f:write('{"day":"' .. info.date .. '","set":[' .. table.concat(parts, ",") .. "]}")
+      f:close()
+      local code, body = api("POST", "/api/canvas/today/pixels", token, file)
+      os.remove(file)
+      if code ~= 200 then
+        return app.alert { title = "Daily Paint", text = { "ส่งไม่สำเร็จ / Upload failed (" .. code .. ")", jsonError(body) or body or "", "ส่งไปแล้ว / Sent: " .. fmt(sent) } }
+      end
+      sent = sent + #parts
+      used = tonumber(body:match('"used"%s*:%s*(%d+)')) or used
+    end
+    loadReference(spr, serverUrl(), info)
+    app.refresh()
+    dlg:modify { id = "acct", text = accountLabel() }
+    app.alert { title = "Daily Paint", text = { "ส่งขึ้นเว็บแล้ว " .. fmt(sent) .. " พิกเซล ✓", string.format("โควตาวันนี้ / Today: %s / %s", fmt(used), fmt(me.limit)) } }
+  end
+}
+dlg:newrow()
+dlg:button {
+  text = "Count pixels only",
+  onclick = function()
+    local spr = app.sprite or app.activeSprite
+    local layer = app.layer or app.activeLayer
+    if not spr or not layer then return app.alert("เลือกเลเยอร์ก่อน / Select a layer first") end
+    local info = recall(spr) or getDay()
+    if not info then return end
+    local grid, st = collectGrid(spr, app.frame or app.activeFrame or 1, info, { layer })
+    local overlap = countOverlap(spr, grid)
+    app.alert { title = "Daily Paint · " .. layer.name, text = {
+      "พิกเซล / Pixels: " .. fmt(st.total),
+      "สีไม่ตรงจานสี / Off-palette: " .. fmt(st.approx),
+      "นอกแคนวาส / Outside: " .. fmt(st.outside),
+      "ทับของเดิม / Over existing: " .. (overlap and fmt(overlap) or "-"),
+    } }
   end
 }
 dlg:show { wait = false }
+dlg:modify { id = "acct", text = accountLabel() }

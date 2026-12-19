@@ -120,3 +120,12 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_ver INTEGER NOT NULL DEFAULT 0
 
 -- เปลี่ยนชื่อที่แสดงได้ 30 วันครั้ง
 ALTER TABLE users ADD COLUMN IF NOT EXISTS name_changed_at TIMESTAMPTZ;
+
+-- รหัสเชื่อม Aseprite (เก็บเฉพาะค่า hash) ใช้ได้แค่วาดพิกเซลและดูโควตา
+CREATE TABLE IF NOT EXISTS ase_tokens (
+  id         SERIAL PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_used  TIMESTAMPTZ
+);

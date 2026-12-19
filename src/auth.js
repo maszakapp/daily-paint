@@ -1,14 +1,29 @@
 import jwt from 'jsonwebtoken';
 import { config } from './config.js';
 import { q } from './db.js';
+import crypto from 'node:crypto';
+
+export const hashAseToken = t => crypto.createHash('sha256').update(t).digest('hex');
 
 export const signToken = user =>
   jwt.sign({ sub: user.id, role: user.role }, config.jwtSecret, { expiresIn: '30d' });
+
+// รหัสเชื่อม Aseprite (dp_...) ใช้ได้เฉพาะเส้นทางที่ใส่ allowAse เท่านั้น
+export const allowAse = (req, res, next) => { req.allowAse = true; next(); };
 
 export function requireAuth(req, res, next) {
   const h = req.headers.authorization || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : null;
   if (!token) return res.status(401).json({ error: 'ต้องเข้าสู่ระบบก่อน' });
+  if (token.startsWith('dp_')) {
+    if (!req.allowAse) return res.status(403).json({ error: 'รหัสเชื่อม Aseprite ใช้กับรายการนี้ไม่ได้' });
+    return q(`UPDATE ase_tokens t SET last_used=now() FROM users u WHERE t.token_hash=$1 AND u.id=t.user_id RETURNING u.id, u.role`, [hashAseToken(token)])
+      .then(({ rows }) => {
+        if (!rows[0]) return res.status(401).json({ error: 'รหัสเชื่อม Aseprite ไม่ถูกต้องหรือถูกยกเลิกแล้ว' });
+        req.user = { id: rows[0].id, role: rows[0].role, viaAse: true };
+        next();
+      }, next);
+  }
   try {
     const p = jwt.verify(token, config.jwtSecret);
     if (p.kind) throw new Error('wrong token kind'); // กันเอาลิงก์ดาวน์โหลดมาใช้เป็นโทเคนล็อกอิน

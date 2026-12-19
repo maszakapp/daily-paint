@@ -171,6 +171,21 @@
         <button data-i18n="save">บันทึก</button>
       </form>
     </div>
+    <div class="card painter-card">
+      <h3 data-i18n="ase.connTitle">เชื่อมกับ Aseprite</h3>
+      <p class="lbl" data-i18n="ase.connDesc">สร้างรหัสแล้วใส่ในสคริปต์ Aseprite (ปุ่ม Connect account) เพื่อส่งเลเยอร์ขึ้นเว็บได้เลย รหัสนี้วาดพิกเซลได้อย่างเดียว ถอนเงินหรือเปลี่ยนรหัสผ่านไม่ได้</p>
+      <p class="lbl" id="aseStatus"></p>
+      <div class="stack-f">
+        <button type="button" id="aseNew" data-i18n="ase.connNew">สร้างรหัสเชื่อม Aseprite</button>
+        <div id="aseShow" hidden class="stack-f">
+          <input id="aseTok" readonly>
+          <button type="button" id="aseCopy" class="big" data-i18n="ase.copy">คัดลอกรหัส</button>
+          <p class="lbl" data-i18n="ase.once">รหัสนี้แสดงครั้งเดียว เก็บไว้ในสคริปต์ อย่าแชร์ให้คนอื่น</p>
+        </div>
+        <button type="button" id="aseRevoke" class="link" data-i18n="ase.revoke">ยกเลิกรหัสทั้งหมด</button>
+        <a href="/daily-paint.lua" download data-i18n="ase.dl">ดาวน์โหลดสคริปต์ daily-paint.lua</a>
+      </div>
+    </div>
     <div class="card">
       <h3 data-i18n="set.password">เปลี่ยนรหัสผ่าน</h3>
       <form id="pwF" class="stack-f">
@@ -227,7 +242,7 @@
   <form method="dialog" id="codeF" class="stack-f">
     <h3 data-i18n="code.title">วางโค้ดจาก Aseprite</h3>
     <p class="lbl" data-i18n="code.desc">โค้ดขึ้นต้นด้วย DP1; จากปุ่ม Export code ในสคริปต์</p>
-    <textarea id="codeIn" rows="6" spellcheck="false" autocomplete="off" placeholder="DP1;2026-12-19;..."></textarea>
+    <textarea id="codeIn" rows="6" spellcheck="false" autocomplete="off" placeholder='[{"point":{"x":5,"y":67},"color":1}, ...]'></textarea>
     <button class="big" data-i18n="code.go">วางลงแคนวาส</button>
     <button type="button" class="link" data-close data-i18n="close">ปิด</button>
   </form>

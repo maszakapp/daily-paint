@@ -141,6 +141,16 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
     assert.equal((await call('/api/me', { method: 'PATCH', token: a.token, body: { display_name: 'มายด์' } })).data.user.display_name, 'มายด์');
     assert.equal((await call('/api/me', { method: 'PATCH', token: a.token, body: { display_name: 'อีกชื่อ' } })).status, 409);
 
+    // รหัสเชื่อม Aseprite: ใช้วาด/ดูโควตาได้ แต่ทำรายการอื่นไม่ได้ และยกเลิกได้
+    const tok = (await call('/api/me/ase-token', { method: 'POST', token: a.token })).data.token;
+    assert.match(tok, /^dp_/);
+    const meTxt = (await call('/api/aseprite/me', { token: tok })).data.toString().split('\n');
+    assert.equal(meTxt[2], 'painter');
+    assert.equal((await call('/api/me/payouts', { method: 'POST', token: tok, body: { amount_satang: 100 } })).status, 403);
+    assert.equal((await call('/api/me/ase-token', { method: 'POST', token: tok })).status, 403);
+    await call('/api/me/ase-token', { method: 'DELETE', token: a.token });
+    assert.equal((await call('/api/aseprite/me', { token: tok })).status, 401);
+
     // ถอนเงิน: ต้องตั้ง PromptPay ก่อน, ถอนเกินยอดไม่ได้, ปฏิเสธแล้วยอดคืน
     assert.equal((await call('/api/me/payouts', { method: 'POST', token: a.token, body: { amount_satang: 2000 } })).status, 409);
     await call('/api/me', { method: 'PATCH', token: a.token, body: { promptpay_id: '081-234-5678' } });
