@@ -25,6 +25,7 @@ test('หน้าเว็บ: ภาษาอังกฤษแสดงดอ
   assert.match(app, /const usdMode = \(\) => I18N\.lang === 'en'/);
   assert.match(app, /buy\(\{ method: 'paypal', currency: usdMode\(\) \? 'USD' : 'THB' \}\)/);
   assert.doesNotMatch(app, /method: 'card'[^)]*currency/);
-  const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.match(html, /id="payCurNote"/);
+  // ภาษาอังกฤษซ่อนบัตรและพร้อมเพย์ (เก็บเป็นบาท) เหลือ PayPal ที่เก็บเป็นดอลลาร์
+  assert.match(app, /\$\('mPP'\)\.hidden = !c\.promptpay \|\| usdMode\(\)/);
+  assert.match(app, /\$\('mCard'\)\.hidden = !c\.card \|\| usdMode\(\)/);
 });

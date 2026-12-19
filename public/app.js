@@ -966,10 +966,9 @@ $('shopL').onclick = async e => {
     // ราคาตามสิทธิ์: ใช้ส่วนตัว (ราคาตอนนี้) หรือเชิงพาณิชย์ เริ่มที่ใช้ส่วนตัวทุกครั้ง
     buyPrices = { personal: +b.dataset.price, commercial: +b.dataset.cprice };
     $('licPP').textContent = money(buyPrices.personal, +b.dataset.uprice); $('licCP').textContent = money(buyPrices.commercial, +b.dataset.ucprice);
-    // เว็บภาษาอังกฤษ: PayPal เก็บเป็นดอลลาร์ ส่วนบัตรและพร้อมเพย์ยังเก็บเป็นบาท
-    $('payCurNote').hidden = !(usdMode() && (c.card || c.promptpay));
     document.querySelector('input[name="lic"][value="personal"]').checked = true;
-    $('mPP').hidden = !c.promptpay; $('mCard').hidden = !c.card; $('mPayPal').hidden = !c.paypal;
+    // เว็บภาษาอังกฤษแสดงแต่ราคาดอลลาร์ จึงจ่ายได้ทาง PayPal อย่างเดียว (บัตรและพร้อมเพย์เก็บเป็นบาท)
+    $('mPP').hidden = !c.promptpay || usdMode(); $('mCard').hidden = !c.card || usdMode(); $('mPayPal').hidden = !c.paypal;
     // บอกผู้ซื้อว่าจ่ายผ่านใคร (Stripe มี Apple Pay / Google Pay ด้วย)
     $('mCardDesc').textContent = t(c.card_gateway === 'stripe' ? 'pay.mCarddS' : 'pay.mCardd');
     $('mPPDesc').textContent = t(c.promptpay_gateway === 'stripe' ? 'pay.mPPdS' : 'pay.mPPd');
