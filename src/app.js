@@ -37,6 +37,23 @@ export function createApp() {
     } catch (e) { next(e); }
   });
 
+  // หน้านโยบายความเป็นส่วนตัวและข้อกำหนด (เปิดได้โดยไม่ต้องล็อกอิน; ใส่ค่ากติกาปัจจุบันลงไป)
+  const legalDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'legal');
+  const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const legal = (file, title) => async (req, res, next) => {
+    try {
+      const [shell, body] = await Promise.all([fs.readFile(path.join(legalDir, 'page.html'), 'utf8'), fs.readFile(path.join(legalDir, file), 'utf8')]);
+      const vals = {
+        TITLE: title, CONTACT: config.contactEmail, PIXEL_LIMIT: config.dailyPixelLimit.toLocaleString('en-US'),
+        SALE_HOURS: config.saleHours, PAINTER_SHARE: config.painterSharePercent, MIN_PAYOUT: (config.minPayoutSatang / 100).toLocaleString('en-US'),
+      };
+      const html = shell.replace('{{BODY}}', body).replace(/\{\{(\w+)\}\}/g, (m, k) => (k in vals ? esc(vals[k]) : m));
+      res.type('html').set('Cache-Control', 'public, max-age=300').send(html);
+    } catch (e) { next(e); }
+  };
+  app.get('/privacy', legal('privacy.html', 'นโยบายความเป็นส่วนตัว / Privacy Policy'));
+  app.get('/terms', legal('terms.html', 'ข้อกำหนดการใช้งาน / Terms of Use'));
+
   // หน้าเว็บ (โฟลเดอร์ public)
   const pub = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
   app.use(express.static(pub));

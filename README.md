@@ -59,7 +59,7 @@ npm start                   # เปิด http://localhost:3000
 
 ## เข้าสู่ระบบด้วย Google (ไม่บังคับ)
 
-1. Google Cloud Console › สร้างโปรเจกต์ › **APIs & Services › OAuth consent screen** (เลือก External, ใส่ชื่อแอปและอีเมลติดต่อ, scope: `openid`, `email`, `profile`) แล้วกด Publish
+1. Google Cloud Console › สร้างโปรเจกต์ › **APIs & Services › OAuth consent screen** (เลือก External, ใส่ชื่อแอปและอีเมลติดต่อ, scope: `openid`, `email`) แล้วกด Publish
 2. **Credentials › Create credentials › OAuth client ID** › Web application
 3. **Authorized redirect URIs:** `https://โดเมนของคุณ/api/auth/google/callback`
 4. ใส่ `GOOGLE_CLIENT_ID` และ `GOOGLE_CLIENT_SECRET` ใน Variables (ไม่ใส่ = ไม่แสดงปุ่ม)
