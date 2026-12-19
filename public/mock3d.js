@@ -84,42 +84,80 @@ const builders = {
     return { obj: shadowed(g), floor: -0.9, cam: [0, 1.3, 6.2], target: [0, -0.05, 0] };
   },
   tee(tex) {
-    // เสื้อแขวนบนไม้แขวน: ผ้าเป็นแผ่นตาราง (ตัดเป็นทรงเสื้อด้วย alphaMap) มีรอยยับและโค้งตามตัว แกว่งเบาๆ
+    // เสื้อยืดบนหุ่นที่มองไม่เห็น: ตัวเสื้อเป็นท่อหน้าตัดวงรี ไหล่ลาดเข้าหาคอ แขนสั้นสองข้าง ปกคอยาง และรอยผ้าเบาๆ
     const g = new THREE.Group();
-    const outline = [[-0.3, 1.0], [-0.2, 0.9], [0, 0.85], [0.2, 0.9], [0.3, 1.0], [0.62, 0.92], [0.98, 0.7], [1.16, 0.2], [0.78, 0.04],
-      [0.72, -1.08], [0.36, -1.12], [0, -1.13], [-0.36, -1.12], [-0.72, -1.08], [-0.78, 0.04], [-1.16, 0.2], [-0.98, 0.7], [-0.62, 0.92]];
-    const S = 2.4, N = 512, a = new Uint8Array(N * N * 4);
-    const inside = (x, y) => { let c = false; for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) { const [xi, yi] = outline[i], [xj, yj] = outline[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
-    for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
-      const v = inside((px + 0.5) / N * S - S / 2, (py + 0.5) / N * S - S / 2) ? 255 : 0, k = (py * N + px) * 4;
-      a[k] = a[k + 1] = a[k + 2] = v; a[k + 3] = 255;
-    }
-    const alpha = new THREE.DataTexture(a, N, N, THREE.RGBAFormat); alpha.needsUpdate = true;
-    // รอยยับและความโค้งของผ้า
-    const z = (x, y) => -0.16 * (x / 1.1) ** 2 + 0.018 * Math.sin(x * 7 + y * 2) + 0.012 * Math.sin(y * 9 - x * 3) - 0.04 * Math.max(0, Math.abs(x) - 0.75);
-    const cloth = (front) => {
-      const geo = new THREE.PlaneGeometry(S, S, 96, 96), p = geo.attributes.position;
-      for (let i = 0; i < p.count; i++) p.setZ(i, (front ? 0.07 : -0.07) + z(p.getX(i), p.getY(i)) * (front ? 1 : 0.6));
-      p.needsUpdate = true; geo.computeVertexNormals();
-      const m = new THREE.MeshStandardMaterial({ color: front ? 0xffffff : 0xf1eee8, roughness: 0.95, alphaMap: alpha, alphaTest: 0.5, side: THREE.DoubleSide });
-      const mesh = new THREE.Mesh(geo, m);
-      mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaMap: alpha, alphaTest: 0.5 });
-      return mesh;
+    const fabric = new THREE.MeshPhysicalMaterial({ color: 0xfdfcf9, roughness: 0.92, sheen: 0.6, sheenRoughness: 0.7, sheenColor: 0xffffff, side: THREE.DoubleSide });
+    const ease = t => t * t * (3 - 2 * t);
+    // จุดบนผิวเสื้อ: u = มุมรอบตัว (0 = ด้านหน้า), v = ความสูงจากชายเสื้อ (0) ถึงคอ (1)
+    const surf = (u, v) => {
+      let y, a, b;
+      const V0 = 0.74, Y0 = 0.5;
+      if (v < V0) {
+        const t = v / V0;
+        y = -1.15 + t * (Y0 + 1.15);
+        a = 0.9 - 0.04 * Math.sin(t * Math.PI) + 0.03 * (1 - t);   // เอวคอดนิด ชายบานนิด
+        b = 0.38 + 0.04 * Math.sin(t * Math.PI);
+      } else {
+        // ไหล่: ต่อจากข้างตัวอย่างนุ่มนวล แล้วแคบเข้าหาคอ
+        const t = (v - V0) / (1 - V0);
+        if (t < 0.3) {
+          // มุมไหล่โค้งมน
+          const q = t / 0.3;
+          a = 0.9 - 0.07 * (1 - Math.cos(q * Math.PI / 2)); y = Y0 + 0.24 * Math.sin(q * Math.PI / 2);
+        } else {
+          // แนวไหล่ลาดตรงขึ้นไปหาคอ
+          const q = (t - 0.3) / 0.7;
+          a = 0.83 - 0.53 * q; y = Y0 + 0.24 + 0.23 * (1 - (1 - q) ** 1.6);
+        }
+        b = 0.4 - (0.4 - 0.23) * t ** 1.5;
+      }
+      // คอด้านหน้าลึกกว่าด้านหลัง
+      if (v > 0.97) y -= 0.07 * Math.max(0, Math.cos(u)) ** 2 * (v - 0.97) / 0.03;
+      // รอยผ้า: ลอนแนวตั้งที่ชายเสื้อ และลอนเฉียงข้างตัว
+      const fold = 0.014 * Math.sin(u * 11 + 1.3) * (1 - v) ** 2 + 0.01 * Math.sin(u * 6 + v * 9) * Math.abs(Math.sin(u)) * (1 - v);
+      return new THREE.Vector3((a + fold) * Math.sin(u), y, (b + fold) * Math.cos(u));
     };
-    g.add(cloth(true), cloth(false));
-    // ภาพพิมพ์ที่หน้าอก ยับตามผ้า
-    const pg = new THREE.PlaneGeometry(0.8, 0.8, 32, 32), pp = pg.attributes.position;
-    for (let i = 0; i < pp.count; i++) pp.setZ(i, 0.074 + z(pp.getX(i), pp.getY(i) + 0.2));
+    const U = 128, V = 64, pos = [], idx = [], uv = [];
+    for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) {
+      const u = -Math.PI + (i / U) * Math.PI * 2, p = surf(u, j / V);
+      pos.push(p.x, p.y, p.z); uv.push(i / U, j / V);
+    }
+    for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) {
+      const a = j * (U + 1) + i, b = a + 1, c = a + U + 1, d = c + 1;
+      idx.push(a, b, c, b, d, c);
+    }
+    const body = new THREE.BufferGeometry();
+    body.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    body.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    body.setIndex(idx); body.computeVertexNormals();
+    g.add(new THREE.Mesh(body, fabric));
+    // แขนเสื้อ: ท่อเรียวเอียงลงจากไหล่ ปลายแขนตัดเฉียงเล็กน้อย
+    for (const sx of [-1, 1]) {
+      const sl = new THREE.CylinderGeometry(0.23, 0.31, 0.56, 48, 8, true), sp = sl.attributes.position;
+      for (let i = 0; i < sp.count; i++) {
+        const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i);
+        sp.setXYZ(i, x * (1 + 0.012 * Math.sin(Math.atan2(z, x) * 7)), y + (y > 0.2 ? 0.04 * x : 0), z * 0.72);
+      }
+      sp.needsUpdate = true; sl.computeVertexNormals();
+      const m = new THREE.Mesh(sl, fabric);
+      m.position.set(sx * 0.95, 0.5, 0);
+      m.rotation.z = -sx * (Math.PI / 2 + 0.72);
+      g.add(m);
+    }
+    // ปกคอยาง (ริบ) รอบคอ
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.035, 16, 96), new THREE.MeshPhysicalMaterial({ color: 0xf2efe8, roughness: 0.95, sheen: 0.5 }));
+    collar.rotation.x = Math.PI / 2 - 0.22; collar.scale.set(1.0, 0.77, 1); collar.position.set(0, 0.94, 0.02); g.add(collar);
+    // ภาพพิมพ์ที่หน้าอก วางบนผิวโค้งของตัวเสื้อ
+    const pg = new THREE.PlaneGeometry(0.78, 0.78, 32, 32), pp = pg.attributes.position, py0 = 0.02;
+    for (let i = 0; i < pp.count; i++) {
+      const x = pp.getX(i), y = pp.getY(i) + py0, t = (y + 1.15) / 1.65;
+      const a = 0.9 - 0.04 * Math.sin(t * Math.PI), b = 0.38 + 0.04 * Math.sin(t * Math.PI);
+      pp.setZ(i, b * Math.sqrt(Math.max(0, 1 - (x / a) ** 2)) + 0.006);
+    }
     pp.needsUpdate = true; pg.computeVertexNormals();
-    const pm = new THREE.Mesh(pg, print(tex, { roughness: 0.85 })); pm.position.y = 0.2; g.add(pm);
-    // ไม้แขวนเสื้อ
-    const wood = new THREE.MeshPhysicalMaterial({ color: 0xb88a5a, roughness: 0.5, clearcoat: 0.4 });
-    const bar = new THREE.CatmullRomCurve3([[-1.0, 0.72], [-0.5, 0.94], [0, 1.02], [0.5, 0.94], [1.0, 0.72]].map(([x, y]) => new THREE.Vector3(x, y, 0)));
-    g.add(new THREE.Mesh(new THREE.TubeGeometry(bar, 48, 0.035, 12), wood));
-    const hook = new THREE.CatmullRomCurve3([[0, 1.02], [0, 1.2], [0.05, 1.32], [0.16, 1.34], [0.2, 1.24]].map(([x, y]) => new THREE.Vector3(x, y, 0)));
-    g.add(new THREE.Mesh(new THREE.TubeGeometry(hook, 32, 0.016, 8), new THREE.MeshStandardMaterial({ color: 0x9a9a9e, metalness: 0.9, roughness: 0.3 })));
-    g.position.y = -0.08;
-    return { obj: shadowed(g), floor: -1.3, cam: [0, 0.1, 7.2], target: [0, 0, 0], sway: 0.5 };
+    const pm = new THREE.Mesh(pg, print(tex, { roughness: 0.85 })); pm.position.y = py0; g.add(pm);
+    g.rotation.y = -0.4;
+    return { obj: shadowed(g), floor: -1.16, cam: [0, 0.3, 7.0], target: [0, -0.05, 0] };
   },
   poster(tex) {
     const g = new THREE.Group();
