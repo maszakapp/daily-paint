@@ -754,10 +754,12 @@ setInterval(() => { if ($('v-paint').classList.contains('on') && !document.hidde
 function showPaint() { loadCanvas().then(applyZoom); }
 
 // ================= ร้านภาพ =================
+let shopData = {};
 async function showShop() {
   const L = $('shopL'); L.innerHTML = '<p class="empty">' + t('loading') + '</p>';
   try {
     const list = await api('/canvases');
+    shopData = Object.fromEntries(list.map(c => [c.day, c]));
     if (!list.length) { L.innerHTML = '<p class="empty">' + t('shop.empty') + '</p>'; return; }
     let featured = false;
     L.innerHTML = list.map(c => {
@@ -1025,6 +1027,13 @@ $('shopL').onclick = async e => {
     if (c.test?.promptpay) $('mPPDesc').textContent += ' · ' + t('pay.test');
     $('mPayPalDesc').textContent = t('pay.mPayPald') + (c.test?.paypal ? ' · ' + t('pay.test') : '');
     if (!c.promptpay && !c.card && !c.paypal) { toast(t('pay.none'), true); return; }
+    // ภาพที่จะซื้อ ภาพจำลองสินค้า 3 แบบ และราคาเปิดตัวที่นับถอยหลัง
+    const cv = shopData[buyDay];
+    $('buyHero').innerHTML = cv ? `${protImg(cv)}<div class="buyinfo"><span class="tag">DAY ${Number(cv.number)}</span><h4>${esc(themeOf(cv))}</h4>
+      <div class="buymini">${['mug', 'tee', 'poster'].map(m => `<canvas class="prot mock" width="160" height="160" data-day="${esc(cv.day)}" data-mock="${m}" role="img" aria-label="${esc(t('mock.' + m))}"></canvas>`).join('')}</div></div>` : '';
+    $('buyLaunch').innerHTML = cv ? launchTag(cv) : '';
+    $('buyLaunch').firstElementChild?.classList.add('launchchip');
+    drawProtected($('buyHero'));
     $('methD').showModal();
   } catch (er) { toast(er.message, true); } finally { b.disabled = false; }
 };
