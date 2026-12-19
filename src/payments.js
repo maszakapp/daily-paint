@@ -6,12 +6,18 @@ import { splitRevenue } from './split.js';
 // charge = ข้อมูล charge ที่ดึงจาก Omise API โดยตรง (ห้ามเชื่อข้อมูลจากหน้าเว็บ)
 export async function applyCharge(charge) {
   const orderId = charge?.metadata?.order_id;
-  if (!orderId) return null;
+  if (!charge?.id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(orderId || ''))) return null;
   return tx(async c => {
-    const { rows } = await c.query(`SELECT * FROM orders WHERE id=$1 FOR UPDATE`, [orderId]);
-    const order = rows[0];
-    if (!order || order.omise_charge_id !== charge.id) return null;
-    if (order.status === 'paid') return order; // ทำไปแล้ว
+    const { rows } = await c.query(`SELECT * FROM orders WHERE id=$1 FOR UPDATE`, [String(orderId)]);
+    let order = rows[0];
+    if (!order) return null;
+    // webhook มาถึงก่อนบันทึกเลข charge ลงออเดอร์: charge นี้ดึงจาก Omise ด้วยคีย์ของเราและมีเลขออเดอร์ที่เราใส่เอง จึงผูกได้
+    if (!order.omise_charge_id) {
+      order = (await c.query(`UPDATE orders SET omise_charge_id=$2 WHERE id=$1 RETURNING *`, [order.id, charge.id])).rows[0];
+    }
+    if (order.omise_charge_id !== charge.id) return null;
+    await c.query(`UPDATE orders SET checked_at=now() WHERE id=$1`, [order.id]);
+    if (order.status === 'paid') return applyRefund(c, order, charge);
 
     if (charge.status === 'successful' && charge.paid && charge.amount === order.amount_satang && charge.currency?.toUpperCase() === 'THB') {
       // ล็อกแคนวาสของวันนั้นเพื่อแจกเลขฉบับต่อกันไม่ชน
@@ -31,7 +37,8 @@ export async function applyCharge(charge) {
           [s.painter_id, s.amount, order.id],
         );
       await c.query(`INSERT INTO platform_revenue (order_id, amount_satang) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [order.id, platform]);
-      return upd.rows[0];
+      // ถ้าจ่ายแล้วคืนเงินไปก่อนเราเห็น ให้หักคืนในรอบเดียวกัน
+      return applyRefund(c, upd.rows[0], charge);
     }
     if (charge.status === 'failed' || charge.status === 'expired') {
       const upd = await c.query(`UPDATE orders SET status=$2 WHERE id=$1 AND status='pending' RETURNING *`, [order.id, charge.status]);
@@ -39,4 +46,22 @@ export async function applyCharge(charge) {
     }
     return order; // ยังรอจ่าย
   });
+}
+
+// คืนเงินผ่าน Omise: หักรายได้นักวาดและแพลตฟอร์มตามสัดส่วนยอดที่คืน (คืนบางส่วนได้ เห็นซ้ำไม่หักซ้ำ)
+async function applyRefund(c, order, charge) {
+  const refunded = Math.min(order.amount_satang, Math.max(0, Math.floor(Number(charge.refunded_amount) || 0)));
+  if (refunded <= order.refunded_satang) return order;
+  const earnings = (await c.query(
+    `SELECT painter_id, COALESCE(SUM(amount_satang) FILTER (WHERE kind='earning'), 0)::int AS earned,
+            COALESCE(-SUM(amount_satang) FILTER (WHERE kind='refund'), 0)::int AS taken
+       FROM ledger WHERE order_id=$1 GROUP BY painter_id`, [order.id])).rows;
+  for (const e of earnings) {
+    const take = Math.floor((e.earned * refunded) / order.amount_satang) - e.taken;
+    if (take > 0)
+      await c.query(`INSERT INTO ledger (painter_id, amount_satang, kind, order_id) VALUES ($1,$2,'refund',$3)`, [e.painter_id, -take, order.id]);
+  }
+  await c.query(`UPDATE platform_revenue SET reversed_satang = FLOOR(amount_satang::bigint * $2 / $3) WHERE order_id=$1`,
+    [order.id, refunded, order.amount_satang]);
+  return (await c.query(`UPDATE orders SET refunded_satang=$2 WHERE id=$1 RETURNING *`, [order.id, refunded])).rows[0];
 }

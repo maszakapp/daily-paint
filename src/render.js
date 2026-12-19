@@ -31,3 +31,22 @@ export function renderLive(pixels, palette) {
   }
   return sharp(raw, { raw: { width: W, height: W, channels: 4 } }).png().toBuffer();
 }
+
+// ลายน้ำสำหรับภาพตัวอย่าง: ภาพตัวอย่างขยายจาก 256 แบบคมชัด ถ้าไม่มีลายน้ำจะได้ภาพเดียวกับไฟล์ที่ขาย
+// ทำแถบตัวหนังสือทึบพาดเฉียงทั้งภาพ บังพิกเซลบางส่วนจริง (ลบออกแล้วได้ภาพเต็มคืนไม่ได้)
+function watermarkSvg(size) {
+  const step = Math.round(size / 4), fs = Math.round(size / 16), rows = [];
+  for (let k = -4; k <= 8; k++) {
+    const y = k * step;
+    // เส้นเฉียงวาดได้เสมอ แม้เครื่องเซิร์ฟเวอร์ไม่มีฟอนต์
+    rows.push(`<rect x="${-size}" y="${y + Math.round(step / 2)}" width="${size * 3}" height="${Math.max(2, Math.round(fs / 4))}" fill="#ffffff" fill-opacity="0.6"/>`);
+    rows.push(`<text x="${-size}" y="${y}" font-size="${fs}" font-family="sans-serif" font-weight="700" fill="#ffffff" fill-opacity="0.82" stroke="#000000" stroke-opacity="0.55" stroke-width="${Math.max(1, Math.round(fs / 14))}">${'DAILY PAINT · PREVIEW · '.repeat(8)}</text>`);
+  }
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><g transform="rotate(-30 ${size / 2} ${size / 2})">${rows.join('')}</g></svg>`);
+}
+
+// ภาพตัวอย่างสำหรับหน้าร้าน (มีลายน้ำ)
+export async function renderPreview(pixels, palette, size = 512) {
+  const base = await renderCanvas(pixels, palette, size);
+  return sharp(base).composite([{ input: watermarkSvg(size), top: 0, left: 0 }]).png().toBuffer();
+}

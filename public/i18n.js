@@ -5,7 +5,7 @@ const D = {
   'nav.paint': ['วาด', 'Paint'], 'nav.shop': ['ร้านภาพ', 'Shop'], 'nav.library': ['คลังภาพของฉัน', 'My library'],
   'nav.earnings': ['รายได้', 'Earnings'], 'nav.admin': ['ผู้ดูแล', 'Admin'],
   'auth.login': ['เข้าสู่ระบบ', 'Log in'], 'auth.logout': ['ออกจากระบบ', 'Log out'], 'auth.register': ['สมัครสมาชิก', 'Sign up'],
-  'auth.regHint': ['สมัครฟรี ใช้แค่อีเมลกับรหัสผ่าน ชื่อที่แสดงจะตั้งจากอีเมลให้อัตโนมัติ', 'Free — just an email and a password. Your display name is taken from your email.'], 'auth.passHint': ['อย่างน้อย 8 ตัว', 'At least 8 characters'], 'auth.show': ['แสดงรหัสผ่าน', 'Show password'],
+  'auth.regHint': ['สมัครฟรี ใช้แค่อีเมลกับรหัสผ่าน ระบบตั้งชื่อที่แสดงให้แบบสุ่ม เปลี่ยนเองได้ในหน้าตั้งค่า', 'Free — just an email and a password. You get a random display name that you can change in Settings.'], 'auth.passHint': ['อย่างน้อย 8 ตัว', 'At least 8 characters'], 'auth.show': ['แสดงรหัสผ่าน', 'Show password'],
   'auth.toReg': ['ยังไม่มีบัญชี? สมัครสมาชิก', 'No account yet? Sign up'], 'auth.toLogin': ['มีบัญชีแล้ว? เข้าสู่ระบบ', 'Have an account? Log in'],
   'auth.name': ['ชื่อที่แสดง (ไม่บังคับ)', 'Display name (optional)'], 'auth.namePh': ['เว้นว่าง = ใช้ชื่อจากอีเมล', 'Leave empty to use your email name'], 'auth.email': ['อีเมล', 'Email'], 'auth.pass': ['รหัสผ่าน', 'Password'],
   'auth.loggedOut': ['ออกจากระบบแล้ว', 'Logged out'], 'auth.welcome': ['ยินดีต้อนรับ {n}', 'Welcome, {n}'],
@@ -92,8 +92,9 @@ const D = {
   'earn.amount': ['จำนวนที่ถอน (บาท)', 'Amount to withdraw (THB)'], 'earn.withdraw': ['ขอถอนเงิน', 'Request payout'],
   'earn.min': ['ถอนขั้นต่ำ {n} · ผู้ดูแลจะโอนให้ทาง PromptPay', 'Minimum {n} · the admin transfers by PromptPay'],
   'earn.history': ['ประวัติ', 'History'], 'earn.none': ['ยังไม่มีรายการ', 'Nothing yet'], 'earn.req': ['คำขอถอน ({n})', 'Payout request ({n})'],
-  'earn.ppSaved': ['บันทึก PromptPay แล้ว', 'PromptPay saved'], 'earn.sent': ['ส่งคำขอถอนเงินแล้ว', 'Payout requested'],
-  'k.earning': ['รายได้จากภาพ', 'Picture sale'], 'k.payout': ['ถอนเงิน', 'Payout'], 'k.payout_reversal': ['คืนยอดที่ถูกปฏิเสธ', 'Rejected payout returned'],
+  'earn.ppSaved': ['บันทึก PromptPay แล้ว', 'PromptPay saved'], 'earn.ppPw': ['รหัสผ่าน (ใช้ยืนยันเมื่อเปลี่ยนเลข)', 'Password (needed to change the number)'],
+  'paint.dayChanged': ['ขึ้นวันใหม่แล้ว งานที่ยังไม่บันทึกของเมื่อวานส่งไม่ได้แล้ว', 'A new day started. Unsaved changes from yesterday can no longer be saved.'], 'earn.sent': ['ส่งคำขอถอนเงินแล้ว', 'Payout requested'],
+  'k.earning': ['รายได้จากภาพ', 'Picture sale'], 'k.payout': ['ถอนเงิน', 'Payout'], 'k.payout_reversal': ['คืนยอดที่ถูกปฏิเสธ', 'Rejected payout returned'], 'k.refund': ['หักคืนเพราะผู้ซื้อได้เงินคืน', 'Deducted for a buyer refund'],
   's.requested': ['รอโอน', 'Waiting'], 's.paid': ['โอนแล้ว', 'Paid'], 's.rejected': ['ถูกปฏิเสธ', 'Rejected'],
   // ผู้ดูแล
   'adm.title': ['ผู้ดูแลระบบ', 'Admin'], 'adm.overview': ['ภาพรวม', 'Overview'], 'adm.theme': ['ธีมและราคา', 'Theme and price'],
@@ -120,7 +121,7 @@ const ERR = {
   'ส่งพิกเซลมากเกินไปในครั้งเดียว': 'Too many pixels in one save', 'อีเมลนี้มีบัญชีแล้ว': 'This email already has an account',
   'อีเมลหรือรหัสผ่านไม่ถูกต้อง': 'Wrong email or password', 'อีเมลไม่ถูกต้อง': 'Invalid email', 'แก้ได้เฉพาะแคนวาสที่ยังไม่ปิด': 'Only open canvases can be changed', 'เปลี่ยนจานสีได้เฉพาะแคนวาสที่ยังไม่มีใครวาด': 'The palette can only change before anyone paints',
   'แคนวาสวันนี้ปิดแล้ว': "Today's canvas is closed", 'โทเคนไม่ถูกต้องหรือหมดอายุ': 'Your session expired. Please log in again.', 'ไม่พบคำสั่งซื้อ': 'Order not found',
-  'ไม่พบบัญชีนี้แล้ว': 'Account not found', 'ไม่พบผู้ใช้': 'User not found', 'ไม่พบไฟล์': 'File not found', 'ไม่มีสิทธิ์ทำรายการนี้': "You don't have permission for this", 'ไฟล์รูปไม่ถูกต้อง': 'Invalid image file', 'วันนี้มีสี 0–': 'Today has colors 0–', 'จานสีไม่ตรงกับแคนวาสวันนี้ โหลดจานสีของวันนี้ใหม่ก่อนส่ง': "The palette doesn't match today's canvas. Reload today's palette first.", 'รูปใหญ่เกินไป (สูงสุด 1.5 MB)': 'Image too large (max 1.5 MB)', 'รหัสผ่านปัจจุบันไม่ถูกต้อง': 'Current password is wrong', 'เปลี่ยนชื่อได้ 30 วันครั้ง': 'You can change your name once every 30 days',
+  'ไม่พบบัญชีนี้แล้ว': 'Account not found', 'ไม่พบผู้ใช้': 'User not found', 'ไม่พบไฟล์': 'File not found', 'ไม่มีสิทธิ์ทำรายการนี้': "You don't have permission for this", 'ไฟล์รูปไม่ถูกต้อง': 'Invalid image file', 'วันนี้มีสี 0–': 'Today has colors 0–', 'จานสีไม่ตรงกับแคนวาสวันนี้ โหลดจานสีของวันนี้ใหม่ก่อนส่ง': "The palette doesn't match today's canvas. Reload today's palette first.", 'รูปใหญ่เกินไป (สูงสุด 1.5 MB)': 'Image too large (max 1.5 MB)', 'รหัสผ่านปัจจุบันไม่ถูกต้อง': 'Current password is wrong', 'ใส่รหัสผ่านให้ถูกต้องก่อนเปลี่ยนเลข PromptPay': 'Enter your correct password to change the PromptPay number', 'เลข PromptPay ต้องเป็นเบอร์โทร 10 หลัก หรือเลขบัตร 13 หลัก': 'PromptPay must be a 10-digit phone or 13-digit ID number', 'ไม่มีแคนวาสของวันนั้น': 'No canvas for that day', 'แก้ได้เฉพาะแคนวาสวันนี้หรือพรุ่งนี้': "Only today's or tomorrow's canvas can be changed", 'ราคาสูงสุด 100,000 บาท': 'Maximum price is 100,000 THB', 'เปลี่ยนชื่อได้ 30 วันครั้ง': 'You can change your name once every 30 days',
   'เซิร์ฟเวอร์ขัดข้อง ลองใหม่อีกครั้ง': 'Server error. Please try again.', 'เกิดข้อผิดพลาด': 'Something went wrong', 'ทำรายการถี่เกินไป รอสักครู่แล้วลองใหม่': 'Too many requests. Please wait a moment and try again.', 'ใส่รหัสผิดหลายครั้ง รอ 15 นาทีแล้วลองใหม่': 'Too many wrong passwords. Please wait 15 minutes and try again.',
 };
 

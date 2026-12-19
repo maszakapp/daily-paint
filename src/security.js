@@ -50,15 +50,27 @@ export function securityHeaders(req, res, next) {
   next();
 }
 
-// นับการใส่รหัสผิดต่อบัญชี (รวมทุก IP): เกิน max ครั้งใน windowMs → ล็อกชั่วคราว
+// นับการใส่รหัสผิด 2 ระดับ (กันคนอื่นจงใจใส่รหัสผิดเพื่อล็อกบัญชีเรา):
+// - ต่ออีเมล+IP: ผิด 5 ครั้งใน 15 นาที → ล็อกเฉพาะ IP นั้น เจ้าของบัญชีจากที่อื่นยังเข้าได้
+// - ต่ออีเมลรวมทุก IP: ผิด 100 ครั้งใน 15 นาที → ล็อกทั้งบัญชี (กันเดารหัสจากหลายเครื่อง)
 const fails = new Map();
-export function loginLocked(email, max = 5) {
-  const f = fails.get(email);
-  return !!f && f.until > Date.now() && f.n >= max;
+const LOCK_MS = 15 * 60e3;
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, f] of fails) if (f.until < now) fails.delete(k);
+}, 60_000).unref();
+
+const keysOf = (email, ip) => [[`ip:${email}|${ip}`, 5], [`all:${email}`, 100]];
+export function loginLocked(email, ip) {
+  const now = Date.now();
+  return keysOf(email, ip).some(([k, max]) => { const f = fails.get(k); return !!f && f.until > now && f.n >= max; });
 }
-export function loginFailed(email, windowMs = 15 * 60e3) {
-  const now = Date.now(), f = fails.get(email);
-  if (!f || f.until < now) fails.set(email, { n: 1, until: now + windowMs });
-  else { f.n++; f.until = now + windowMs; }
+export function loginFailed(email, ip, windowMs = LOCK_MS) {
+  const now = Date.now();
+  for (const [k] of keysOf(email, ip)) {
+    const f = fails.get(k);
+    if (!f || f.until < now) fails.set(k, { n: 1, until: now + windowMs });
+    else { f.n++; f.until = now + windowMs; }
+  }
 }
-export const loginOk = email => fails.delete(email);
+export const loginOk = (email, ip) => fails.delete(`ip:${email}|${ip}`);
