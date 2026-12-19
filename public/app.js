@@ -723,12 +723,12 @@ async function showShop() {
       const feat = onSale && !featured; if (feat) featured = true;
       const who = (c.contributors || []).map(x => esc(x.display_name)).join(', ');
       const avs = (c.contributors || []).map(x => `<img class="av" alt="" src="${esc(avatarURL(x.id, x.avatar_ver))}">`).join('');
-      if (feat) return `<div class="card feature"><img src="${esc(c.preview_url || '')}" alt="DAY ${c.number}">
+      if (feat) return `<div class="card feature">${protImg(c)}
         <div><span class="tag">DAY ${c.number} · ${esc(t('shop.onSale'))}</span><h4>${esc(themeOf(c))}</h4>
         <div class="meta mute" style="margin:0 0 6px"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
         <div class="who mute" style="margin:0 0 18px">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
         <button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button>${launchTag(c, 'margin-top:10px')}${replayBtn(c)}<div class="palx lbl">${palLinks(c.day)}</div></div></div>`;
-      return `<div class="card"><img src="${esc(c.preview_url || '')}" alt="DAY ${c.number}" loading="lazy">
+      return `<div class="card">${protImg(c)}
         <h4>DAY ${c.number} · ${esc(themeOf(c))}</h4>
         <div class="meta mute"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
         <div class="who mute">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
@@ -736,8 +736,43 @@ async function showShop() {
         <div class="palx lbl">${palLinks(c.day)}</div>
         ${onSale ? `<button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button>${launchTag(c)}` : '<div class="mute">' + t('shop.closed') + '</div>'}</div>`;
     }).join('');
+    drawProtected(L);
   } catch (e) { L.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
 }
+
+// ===== กันเซฟภาพในร้าน (ทำได้แค่ทำให้ยากขึ้น เบราว์เซอร์กันการแคปหน้าจอไม่ได้จริง) =====
+// ภาพที่ยังไม่ได้ซื้อแสดงบน <canvas> ไม่ใช่ <img> จึงไม่มีเมนู "บันทึกรูปภาพ" ให้กด
+// ภาพนี้เป็นภาพตัวอย่าง 512 พิกเซลที่มีลายน้ำอยู่แล้ว ไฟล์ 2048 ได้เฉพาะคนที่ซื้อ
+function protImg(c) {
+  return `<canvas class="prot" width="512" height="512" role="img" aria-label="DAY ${Number(c.number)} · ${esc(themeOf(c))}" data-src="${esc(c.preview_url || '')}"></canvas>`;
+}
+const protIO = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) { protIO.unobserve(e.target); paintProt(e.target); }
+}), { rootMargin: '200px' }) : null;
+function drawProtected(root) {
+  root.querySelectorAll('canvas.prot[data-src]').forEach(el => (protIO ? protIO.observe(el) : paintProt(el)));
+}
+async function paintProt(el) {
+  const src = el.dataset.src; if (!src) return;
+  try {
+    const blob = await (await fetch(src)).blob();
+    const bmp = await createImageBitmap(blob);
+    const g = el.getContext('2d'); g.imageSmoothingEnabled = false;
+    g.drawImage(bmp, 0, 0, el.width, el.height);
+    el.removeAttribute('data-src');
+  } catch { /* โหลดไม่ได้ก็เว้นว่างไว้ */ }
+}
+// คลิกขวา ลากภาพ และกดค้างบนมือถือ
+for (const ev of ['contextmenu', 'dragstart']) document.addEventListener(ev, e => { if (e.target.closest?.('.prot')) e.preventDefault(); });
+// เบลอภาพเมื่อหน้าเว็บไม่ได้อยู่ข้างหน้า (สลับแอป, เปิดเครื่องมือแคปบางตัว) หรือกดปุ่ม PrintScreen
+let shieldT;
+const shield = (on, ms) => { clearTimeout(shieldT); document.body.classList.toggle('shield', on); if (on && ms) shieldT = setTimeout(() => shield(false), ms); };
+addEventListener('blur', () => shield(true));
+addEventListener('focus', () => shield(false));
+document.addEventListener('visibilitychange', () => shield(document.hidden));
+addEventListener('keyup', e => { if (e.key === 'PrintScreen') shield(true, 1500); });
+addEventListener('keydown', e => { if (e.key === 'PrintScreen') shield(true, 1500); });
+
 // ราคาเปิดตัว: นับถอยหลังจนเป็นราคาปกติ (ขายต่อไปเรื่อยๆ ไม่มีเวลาปิดขาย)
 function launchTag(c, style = '') {
   if (c.launch_ends_at) return `<div class="mute" style="${style}" data-end="${esc(c.launch_ends_at)}" data-reg="${Number(c.regular_price_satang)}"></div>`;
