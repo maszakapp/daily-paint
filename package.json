@@ -1,7 +1,7 @@
 {
   "name": "daily-paint-backend",
   "version": "1.0.0",
-  "description": "หลังบ้านเว็บเพ้นท์รวมรายวัน: แคนวาส 256x256, ถ่ายภาพเที่ยงคืน, ขายภาพผ่าน Omise PromptPay, แบ่งรายได้ให้นักวาด",
+  "description": "หลังบ้านเว็บ Daily Paint: แคนวาส 256x256, ถ่ายภาพเที่ยงคืน, ขายภาพผ่าน Omise PromptPay, แบ่งรายได้ให้นักวาด",
   "type": "module",
   "main": "src/server.js",
   "engines": { "node": ">=20" },
