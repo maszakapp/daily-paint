@@ -20,6 +20,7 @@ const D = {
   'replay.play': ['▶ เล่น', '▶ Play'], 'replay.pause': ['❚❚ หยุด', '❚❚ Pause'], 'replay.speed': ['ความเร็ว', 'Speed'], 'replay.pos': ['ตำแหน่ง', 'Position'],
   'replay.title': ['DAY {n} · เล่นย้อน', 'DAY {n} · Replay'],
   'replay.coarse': ['คุณยังไม่ได้ซื้อภาพนี้ จึงเล่นย้อนแบบหยาบ ซื้อภาพแล้วจะดูแบบละเอียดได้', "You haven't bought this picture, so the replay is coarse. Buy it to see the detailed replay."],
+  'palx.title': ['ดาวน์โหลดจานสี:', 'Download palette:'],
   'close': ['ปิด', 'Close'], 'save': ['บันทึก', 'Save'], 'loading': ['กำลังโหลด…', 'Loading…'], 'err': ['เกิดข้อผิดพลาด', 'Something went wrong'],
   // หน้าวาด
   'paint.loading': ['กำลังโหลด…', 'Loading…'], 'paint.closesIn': ['แคนวาสปิดในอีก', 'Canvas closes in'],

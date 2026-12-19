@@ -168,7 +168,13 @@ function renderPainters() {
       + rows.map(([id, n], k) => `<div class="row"><img class="av" alt="" style="--c:${col(k)}" src="${esc(avatarURL(id, canvas.avatars?.[id] ?? (id === me?.id ? me.avatar_ver : 0)))}"><span class="n">${esc(nm(id))}</span><span class="lbl">${n.toLocaleString()} · ${(n / tot * 100).toFixed(1)}%</span></div>`).join('')
     : `<span class="lbl">${esc(t('paint.nobody'))}</span>`;
 }
+// ลิงก์ดาวน์โหลดจานสีของวัน (.hex Lospec, .gpl GIMP/Aseprite/Krita, .png แถบสี)
+function palLinks(day) {
+  const b = `/api/canvases/${encodeURIComponent(day)}/palette.`;
+  return `<span>${esc(t('palx.title'))}</span> <a href="${b}hex" download>.hex</a> · <a href="${b}gpl" download>.gpl</a> · <a href="${b}png?scale=32" download>.png</a>`;
+}
 function renderPal() {
+  $('palExport').innerHTML = palLinks(canvas.day);
   $('pal').dataset.n = canvas.palette.length;
   $('pal').innerHTML = canvas.palette.map((h, i) => `<button role="radio" aria-checked="${i === color}" aria-label="${esc(t('paint.color', i + 1))}" title="${esc(t('paint.colorT', i + 1))}" data-c="${i}" class="${i === color ? 'on' : ''}" style="background:${esc(h)}"></button>`).join('');
 }
@@ -700,12 +706,13 @@ async function showShop() {
         <div><span class="tag">DAY ${c.number} · ${esc(t('shop.onSale'))}</span><h4>${esc(themeOf(c))}</h4>
         <div class="meta mute" style="margin:0 0 6px"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
         <div class="who mute" style="margin:0 0 18px">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
-        <button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button><div class="mute" style="margin-top:10px" data-end="${esc(c.sale_ends_at)}"></div>${replayBtn(c)}</div></div>`;
+        <button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button><div class="mute" style="margin-top:10px" data-end="${esc(c.sale_ends_at)}"></div>${replayBtn(c)}<div class="palx lbl">${palLinks(c.day)}</div></div></div>`;
       return `<div class="card"><img src="${esc(c.preview_url || '')}" alt="DAY ${c.number}" loading="lazy">
         <h4>DAY ${c.number} · ${esc(themeOf(c))}</h4>
         <div class="meta mute"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
         <div class="who mute">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
         ${replayBtn(c)}
+        <div class="palx lbl">${palLinks(c.day)}</div>
         ${onSale ? `<button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button><div class="mute" data-end="${esc(c.sale_ends_at)}"></div>` : '<div class="mute">' + t('shop.closed') + '</div>'}</div>`;
     }).join('');
   } catch (e) { L.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }

@@ -107,6 +107,8 @@ body.painter .painter-only,body.admin .painter-only,body.admin .admin-only,body.
 #painters .row .dot{width:10px;height:10px;border-radius:3px;flex:none}
 #painters .row .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ov{border-top:1px solid var(--hair);padding-top:14px}
+.palx{margin:10px 0 0}
+.palx a{color:inherit;text-decoration:underline;padding:6px 2px;display:inline-block}
 .ov summary{cursor:pointer;font-weight:600}
 .ov label{display:flex;gap:8px;align-items:center;margin-top:8px}
 .tip{margin:0}
