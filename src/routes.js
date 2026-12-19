@@ -18,6 +18,14 @@ const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const publicUser = u => ({ id: u.id, email: u.email, display_name: u.display_name, role: u.role, promptpay_id: u.promptpay_id });
 
+// ถ้าอีเมลอยู่ใน ADMIN_EMAILS ให้เป็นผู้ดูแลอัตโนมัติ
+async function promoteIfListed(u) {
+  if (u && u.role !== 'admin' && config.adminEmails.includes(u.email.toLowerCase())) {
+    return (await q(`UPDATE users SET role='admin' WHERE id=$1 RETURNING *`, [u.id])).rows[0];
+  }
+  return u;
+}
+
 // ---------- บัญชีผู้ใช้ ----------
 api.post('/auth/register', wrap(async (req, res) => {
   const { email, password, display_name } = req.body || {};
@@ -32,7 +40,8 @@ api.post('/auth/register', wrap(async (req, res) => {
       `INSERT INTO users (email, password_hash, display_name, role) VALUES (lower($1),$2,$3,$4) RETURNING *`,
       [email, hash, name, first ? 'admin' : 'buyer'],
     );
-    res.json({ token: signToken(rows[0]), user: publicUser(rows[0]) });
+    const nu = await promoteIfListed(rows[0]);
+    res.json({ token: signToken(nu), user: publicUser(nu) });
   } catch (e) {
     if (e.code === '23505') return bad(res, 'อีเมลนี้มีบัญชีแล้ว', 409);
     throw e;
@@ -41,14 +50,16 @@ api.post('/auth/register', wrap(async (req, res) => {
 
 api.post('/auth/login', wrap(async (req, res) => {
   const { email, password } = req.body || {};
-  const u = (await q(`SELECT * FROM users WHERE email=lower($1)`, [String(email || '')])).rows[0];
+  let u = (await q(`SELECT * FROM users WHERE email=lower($1)`, [String(email || '')])).rows[0];
   if (!u || !(await bcrypt.compare(String(password || ''), u.password_hash))) return bad(res, 'อีเมลหรือรหัสผ่านไม่ถูกต้อง', 401);
+  u = await promoteIfListed(u);
   res.json({ token: signToken(u), user: publicUser(u) });
 }));
 
 api.get('/me', requireAuth, wrap(async (req, res) => {
-  const u = (await q(`SELECT * FROM users WHERE id=$1`, [req.user.id])).rows[0];
+  let u = (await q(`SELECT * FROM users WHERE id=$1`, [req.user.id])).rows[0];
   if (!u) return bad(res, 'ไม่พบผู้ใช้', 404);
+  u = await promoteIfListed(u);
   res.json({ user: publicUser(u), token: signToken(u) }); // คืนโทเคนใหม่เผื่อสิทธิ์ถูกเปลี่ยน
 }));
 

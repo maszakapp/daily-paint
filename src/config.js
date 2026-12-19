@@ -17,6 +17,8 @@ export const config = {
   painterSharePercent: num(process.env.PAINTER_SHARE_PERCENT, 90),
   minPayoutSatang: num(process.env.MIN_PAYOUT_SATANG, 10000),
   storageDir: process.env.STORAGE_DIR || './storage',
+  // อีเมลที่ให้เป็นผู้ดูแลเสมอ (คั่นด้วย ,) ใช้กู้สิทธิ์ผู้ดูแลถ้าคนอื่นสมัครก่อน
+  adminEmails: (process.env.ADMIN_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
 };
 
 // ถ้าไม่ได้ตั้ง JWT_SECRET เซิร์ฟเวอร์จะสร้างรหัสสุ่มเองแล้วเก็บในฐานข้อมูล (ดู server.js)
