@@ -17,6 +17,9 @@ export const config = {
   painterSharePercent: num(process.env.PAINTER_SHARE_PERCENT, 90),
   minPayoutSatang: num(process.env.MIN_PAYOUT_SATANG, 10000),
   storageDir: process.env.STORAGE_DIR || './storage',
+  // เข้าสู่ระบบด้วย Google (ไม่ตั้ง = ไม่แสดงปุ่ม)
+  googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
+  googleClientSecret: (process.env.GOOGLE_CLIENT_SECRET || '').trim(),
 };
 
 // ถ้าไม่ได้ตั้ง JWT_SECRET เซิร์ฟเวอร์จะสร้างรหัสสุ่มเองแล้วเก็บในฐานข้อมูล (ดู server.js)

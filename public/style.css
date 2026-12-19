@@ -203,6 +203,11 @@ textarea{width:100%;border:1px solid var(--hair);border-radius:12px;padding:10px
 .atabs{flex:1;display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border-radius:14px;padding:4px}
 .atabs button{border:0;background:none;min-height:42px;border-radius:10px;font-weight:600;color:var(--mute)}
 .atabs button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
+.gbox{display:grid;gap:10px}
+.gbox[hidden],#pwCurL[hidden],#pwNone[hidden]{display:none}
+.gbox .or{display:flex;align-items:center;gap:10px;text-align:center}
+.gbox .or::before,.gbox .or::after{content:"";flex:1;border-top:1px solid var(--hair)}
+.gbtn{width:100%;min-height:52px;border-radius:18px;font-weight:600}
 .x{min-width:42px;min-height:42px;border:0;background:var(--soft);border-radius:12px;font-size:16px;padding:0}
 .pw{position:relative;display:block}
 .pw input{padding-right:52px}

@@ -786,6 +786,9 @@ function showSettings() {
   const next = me.name_next_change && new Date(me.name_next_change) > new Date() ? new Date(me.name_next_change) : null;
   $('nameIn').disabled = !!next; $('nameF').querySelector('button').disabled = !!next;
   $('nameRule').textContent = next ? t('set.nameNext', next.toLocaleDateString(L(), { day: 'numeric', month: 'long', year: 'numeric' })) : t('set.nameRule');
+  // บัญชีที่ยังไม่มีรหัสผ่าน (จาก Google): ไม่ต้องใส่รหัสเดิม
+  const noPw = me.has_password === false;
+  $('pwNone').hidden = !noPw; $('pwCurL').hidden = noPw; $('pwCur').required = !noPw;
 }
 async function aseStatus() {
   if (!me || (me.role !== 'painter' && me.role !== 'admin')) return;
@@ -822,7 +825,17 @@ document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click
 
 // ---------- เริ่ม ----------
 (async () => {
+  // กลับมาจาก Google: รับโทเคนจาก # แล้วลบออกจากแถบที่อยู่ทันที
+  const h = new URLSearchParams(location.hash.slice(1));
+  let gLogin = false, gLinked = false;
+  if (h.has('login') || h.has('autherr')) {
+    history.replaceState(null, '', location.pathname + location.search + '#paint');
+    if (h.get('login')) { token = h.get('login'); localStorage.setItem('token', token); gLogin = true; gLinked = h.get('linked') === '1'; }
+    else toast(t('autherr.' + h.get('autherr')) === 'autherr.' + h.get('autherr') ? t('err') : t('autherr.' + h.get('autherr')), true);
+  }
+  fetch('/api/auth/config').then(r => r.json()).then(c => { $('gBox').hidden = !c.google; }).catch(() => {});
   if (token) { try { setAuth(await api('/me')); } catch { setAuth(null); } }
+  if (gLogin && me) toast(gLinked ? t('auth.linked') : t('auth.welcome', me.display_name));
   route();
   if (!canvas) loadCanvas(); // ให้สีของวันมีผลทุกหน้า
 })();
