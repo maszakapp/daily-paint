@@ -12,8 +12,8 @@ export const config = {
   omiseSecretKey: process.env.OMISE_SECRET_KEY,
   omiseWebhookSecret: process.env.OMISE_WEBHOOK_SECRET,
   // ราคาปกติ และราคาเปิดตัวใน launchHours ชั่วโมงแรกหลังจบแคนวาส (ผู้ดูแลแก้ได้ทีละแคนวาส)
-  priceSatang: num(process.env.PRICE_SATANG, 9900),
-  launchPriceSatang: num(process.env.LAUNCH_PRICE_SATANG, 4900),
+  priceSatang: num(process.env.PRICE_SATANG, 14900),
+  launchPriceSatang: num(process.env.LAUNCH_PRICE_SATANG, 9900),
   launchHours: num(process.env.LAUNCH_HOURS, 24),
   // ใช้เฉพาะเมื่อ AUTO_CLOSE=on: ปิดการขายหลังกี่ชั่วโมง
   saleHours: num(process.env.SALE_HOURS, 24),
