@@ -215,6 +215,14 @@ ALTER TABLE canvases ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ;
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='canvases' AND column_name='launch_price_satang') THEN
     ALTER TABLE canvases ADD COLUMN launch_price_satang INTEGER;
-    UPDATE canvases SET price_satang=14900, launch_price_satang=9900 WHERE status='open';
+    UPDATE canvases SET price_satang=14900, launch_price_satang=7900 WHERE status='open';
+  END IF;
+END $$;
+
+-- ราคาเปิดตัวเปลี่ยนจาก 99 เป็น 79 บาท: แคนวาสที่ยังเปิดอยู่และยังใช้ 99 บาทเดิม เปลี่ยนเป็น 79 บาท (ทำครั้งเดียว)
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM app_settings WHERE key='migration:launch_79') THEN
+    UPDATE canvases SET launch_price_satang=7900 WHERE status='open' AND launch_price_satang=9900;
+    INSERT INTO app_settings (key, value) VALUES ('migration:launch_79', now()::text);
   END IF;
 END $$;

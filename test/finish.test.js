@@ -33,8 +33,8 @@ test('จบแคนวาสและราคาเปิดตัว', { ski
 
     const d1 = (await call('/api/canvas/today')).data;
     assert.equal(d1.number, 1);
-    // ราคาเริ่มต้น: เปิดตัว 99 บาท แล้ว 149 บาท
-    assert.deepEqual([d1.launch_price_satang, d1.regular_price_satang], [9900, 14900]);
+    // ราคาเริ่มต้น: เปิดตัว 79 บาท แล้ว 149 บาท
+    assert.deepEqual([d1.launch_price_satang, d1.regular_price_satang], [7900, 14900]);
     assert.equal(d1.day, START_DAY);
     assert.match(d1.started_on, /^\d{4}-\d{2}-\d{2}$/);
     assert.equal((await call('/api/canvas/today/pixels', { method: 'POST', token: pnt.token, body: { set: [[5, 5, 1], [6, 5, 2]], day: d1.day } })).status, 200);
@@ -51,10 +51,10 @@ test('จบแคนวาสและราคาเปิดตัว', { ski
     assert.equal((await call('/api/canvas/today/guest-pixels', { method: 'POST', token: g.token, body: { set: [[9, 9, 1]], day: d1.day } })).status, 200);
 
     const fin = await call(`/api/admin/canvases/${d1.day}/finish`, { method: 'POST', token: adm.token,
-      body: { theme: 'ป่า', theme_en: 'Forest', price_satang: 14900, launch_price_satang: 9900 } });
+      body: { theme: 'ป่า', theme_en: 'Forest', price_satang: 14900, launch_price_satang: 7900 } });
     assert.equal(fin.status, 200, JSON.stringify(fin.data));
     assert.equal(fin.data.finished.status, 'on_sale');
-    assert.equal(fin.data.finished.price_satang, 9900); // ราคาเปิดตัว
+    assert.equal(fin.data.finished.price_satang, 7900); // ราคาเปิดตัว
     assert.equal(fin.data.finished.regular_price_satang, 14900);
     assert.ok(fin.data.finished.launch_ends_at);
     assert.equal(fin.data.finished.sale_ends_at, null); // ขายต่อไปเรื่อยๆ
@@ -77,7 +77,7 @@ test('จบแคนวาสและราคาเปิดตัว', { ski
     // ร้านภาพ: ราคาเปิดตัว และหลัง 24 ชม. เป็นราคาปกติ ส่วนการขายยังเปิดอยู่
     let shop = (await call('/api/canvases')).data;
     assert.equal(shop.length, 1);
-    assert.equal(shop[0].price_satang, 9900);
+    assert.equal(shop[0].price_satang, 7900);
     await pool.query(`UPDATE canvases SET locked_at = now() - interval '25 hours' WHERE day=$1`, [d1.day]);
     await tick(Date.now() + 30 * 864e5);
     shop = (await call('/api/canvases')).data;
@@ -113,7 +113,15 @@ test('จบแคนวาสและราคาเปิดตัว', { ski
     await pool.query(`UPDATE canvases SET price_satang=4900`);
     await pool.query(await fs.readFile(new URL('../db/schema.sql', import.meta.url), 'utf8'));
     const rows = (await pool.query(`SELECT status, price_satang, launch_price_satang FROM canvases ORDER BY day`)).rows;
-    for (const r of rows) assert.deepEqual([r.price_satang, r.launch_price_satang], r.status === 'open' ? [14900, 9900] : [4900, null]);
+    for (const r of rows) assert.deepEqual([r.price_satang, r.launch_price_satang], r.status === 'open' ? [14900, 7900] : [4900, null]);
+    // ฐานข้อมูลที่เคยตั้งราคาเปิดตัว 99 บาทไว้แล้ว: แคนวาสที่เปิดอยู่เปลี่ยนเป็น 79 บาทครั้งเดียว
+    await pool.query(`UPDATE canvases SET launch_price_satang=9900 WHERE status='open'`);
+    await pool.query(`DELETE FROM app_settings WHERE key='migration:launch_79'`);
+    await pool.query(await fs.readFile(new URL('../db/schema.sql', import.meta.url), 'utf8'));
+    assert.equal((await pool.query(`SELECT launch_price_satang FROM canvases WHERE status='open' LIMIT 1`)).rows[0].launch_price_satang, 7900);
+    await pool.query(`UPDATE canvases SET launch_price_satang=9900 WHERE status='open'`); // ผู้ดูแลตั้ง 99 เองภายหลัง
+    await pool.query(await fs.readFile(new URL('../db/schema.sql', import.meta.url), 'utf8'));
+    assert.equal((await pool.query(`SELECT launch_price_satang FROM canvases WHERE status='open' LIMIT 1`)).rows[0].launch_price_satang, 9900);
     // รันซ้ำแล้วไม่เปลี่ยนราคาที่ผู้ดูแลตั้งไว้
     await pool.query(`UPDATE canvases SET price_satang=20000 WHERE status='open'`);
     await pool.query(await fs.readFile(new URL('../db/schema.sql', import.meta.url), 'utf8'));
