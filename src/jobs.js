@@ -11,6 +11,7 @@ import { applyCharge } from './payments.js';
 import { paypalEnabled, syncPaypalOrder } from './paypal.js';
 import { stripeEnabled, syncStripeOrder } from './stripe.js';
 import * as storage from './storage.js';
+import { seedReplayBaselines } from './replay.js';
 
 // ชื่อไฟล์ภาพตัวอย่างแบบมีลายน้ำ (ไฟล์ preview.png แบบเก่าไม่มีลายน้ำ จะถูกสร้างใหม่)
 export const previewKey = day => `canvases/${day}/preview-wm.png`;
@@ -150,6 +151,7 @@ export async function tick(now = Date.now()) {
 export function startJobs() {
   let running = false;
   cleanupJunkCanvases().catch(e => console.error('[jobs]', e));
+  seedReplayBaselines().catch(e => console.error('[jobs] replay baseline', e));
   const run = async () => {
     if (running) return;
     running = true;

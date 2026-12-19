@@ -95,6 +95,7 @@
         <div class="lbl" id="pendingTx" data-i18n="paint.noChanges">ยังไม่มีการเปลี่ยนแปลง</div>
       </div>
       <button id="save" class="cta" disabled data-i18n="paint.save">บันทึกลงแคนวาส</button>
+      <button id="replayToday" class="ghost replay-b" hidden data-i18n="replay.btnToday">▶ เล่นย้อนการวาดวันนี้</button>
       <div id="painters"></div>
       <details class="ov">
         <summary data-i18n="ov.title">ภาพอ้างอิง (Overlay)</summary>
@@ -257,7 +258,23 @@
     <div class="authtop"><h3 id="methT" style="flex:1;margin:0" data-i18n="pay.choose">เลือกวิธีจ่าย</h3><button type="button" class="x" data-close data-i18n-aria="close" aria-label="ปิด">✕</button></div>
     <button type="button" id="mPP" class="paym"><b data-i18n="pay.mPP">PromptPay</b><span class="lbl" id="mPPDesc">สแกน QR ด้วยแอปธนาคาร</span></button>
     <button type="button" id="mCard" class="paym"><b data-i18n="pay.mCard">บัตรเครดิต / เดบิต</b><span class="lbl" id="mCardDesc">Visa, Mastercard, JCB ผ่าน Omise</span></button>
-    <button type="button" id="mPayPal" class="paym"><b>PayPal</b><span class="lbl" data-i18n="pay.mPayPald">จ่ายด้วยบัญชี PayPal หรือบัตรผ่าน PayPal</span></button>
+    <button type="button" id="mPayPal" class="paym"><b>PayPal</b><span class="lbl" id="mPayPalDesc">จ่ายด้วยบัญชี PayPal หรือบัตรผ่าน PayPal</span></button>
+  </div>
+</dialog>
+
+<dialog id="replayD" class="replay-d" aria-labelledby="replayT">
+  <div class="stack-f">
+    <div class="authtop"><h3 id="replayT" style="flex:1;margin:0"></h3><button type="button" class="x" data-close data-i18n-aria="close" aria-label="ปิด">✕</button></div>
+    <canvas id="replayCv" width="256" height="256"></canvas>
+    <p id="replayNote" class="lbl" hidden data-i18n="replay.coarse">ภาพนี้ยังไม่ได้ซื้อ จึงเล่นย้อนแบบหยาบ ซื้อภาพแล้วจะดูแบบละเอียดได้</p>
+    <input type="range" id="replayPos" min="0" max="0" value="0" data-i18n-aria="replay.pos" aria-label="ตำแหน่ง">
+    <div class="replay-ctl">
+      <button type="button" id="replayPlay" class="big" data-i18n="replay.play">▶ เล่น</button>
+      <label class="lbl"><span data-i18n="replay.speed">ความเร็ว</span>
+        <select id="replaySpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      </label>
+      <span id="replayPct" class="lbl">0%</span>
+    </div>
   </div>
 </dialog>
 
