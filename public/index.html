@@ -252,6 +252,15 @@
   </form>
 </dialog>
 
+<dialog id="methD" aria-labelledby="methT">
+  <div class="stack-f">
+    <div class="authtop"><h3 id="methT" style="flex:1;margin:0" data-i18n="pay.choose">เลือกวิธีจ่าย</h3><button type="button" class="x" data-close data-i18n-aria="close" aria-label="ปิด">✕</button></div>
+    <button type="button" id="mPP" class="paym"><b data-i18n="pay.mPP">PromptPay</b><span class="lbl" data-i18n="pay.mPPd">สแกน QR ด้วยแอปธนาคาร</span></button>
+    <button type="button" id="mCard" class="paym"><b data-i18n="pay.mCard">บัตรเครดิต / เดบิต</b><span class="lbl" data-i18n="pay.mCardd">Visa, Mastercard, JCB ผ่าน Omise</span></button>
+    <button type="button" id="mPayPal" class="paym"><b>PayPal</b><span class="lbl" data-i18n="pay.mPayPald">จ่ายด้วยบัญชี PayPal หรือบัตรผ่าน PayPal</span></button>
+  </div>
+</dialog>
+
 <dialog id="payD">
   <div class="stack-f center">
     <h3 id="payT">PromptPay</h3>

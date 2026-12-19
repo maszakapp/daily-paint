@@ -17,6 +17,13 @@ export const config = {
   painterSharePercent: num(process.env.PAINTER_SHARE_PERCENT, 90),
   minPayoutSatang: num(process.env.MIN_PAYOUT_SATANG, 10000),
   storageDir: process.env.STORAGE_DIR || './storage',
+  // จ่ายด้วยบัตรผ่าน Omise ต้องมี public key (pkey_...) ด้วย; ไม่ตั้ง = ไม่แสดงตัวเลือกบัตร
+  omisePublicKey: (process.env.OMISE_PUBLIC_KEY || '').trim(),
+  // PayPal (ไม่ตั้ง = ไม่แสดงตัวเลือก PayPal) PAYPAL_MODE = sandbox หรือ live
+  paypalClientId: (process.env.PAYPAL_CLIENT_ID || '').trim(),
+  paypalClientSecret: (process.env.PAYPAL_CLIENT_SECRET || '').trim(),
+  paypalMode: (process.env.PAYPAL_MODE || 'sandbox').trim() === 'live' ? 'live' : 'sandbox',
+  paypalWebhookId: (process.env.PAYPAL_WEBHOOK_ID || '').trim(),
   // อีเมลติดต่อที่แสดงในหน้านโยบายความเป็นส่วนตัวและข้อกำหนด
   contactEmail: (process.env.CONTACT_EMAIL || 'maszakapp@gmail.com').trim(),
   // เข้าสู่ระบบด้วย Google (ไม่ตั้ง = ไม่แสดงปุ่ม)

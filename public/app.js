@@ -675,12 +675,12 @@ async function showShop() {
         <div><span class="tag">DAY ${c.number} · ${esc(t('shop.onSale'))}</span><h4>${esc(themeOf(c))}</h4>
         <div class="meta mute" style="margin:0 0 6px"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
         <div class="who mute" style="margin:0 0 18px">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
-        <button class="big" data-buy="${esc(c.day)}">${t('shop.buy', baht(c.price_satang))}</button><div class="mute" style="margin-top:10px" data-end="${esc(c.sale_ends_at)}"></div></div></div>`;
+        <button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button><div class="mute" style="margin-top:10px" data-end="${esc(c.sale_ends_at)}"></div></div></div>`;
       return `<div class="card"><img src="${esc(c.preview_url || '')}" alt="DAY ${c.number}" loading="lazy">
         <h4>DAY ${c.number} · ${esc(themeOf(c))}</h4>
         <div class="meta mute"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
         <div class="who mute">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
-        ${onSale ? `<button class="big" data-buy="${esc(c.day)}">${t('shop.buy', baht(c.price_satang))}</button><div class="mute" data-end="${esc(c.sale_ends_at)}"></div>` : '<div class="mute">' + t('shop.closed') + '</div>'}</div>`;
+        ${onSale ? `<button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button><div class="mute" data-end="${esc(c.sale_ends_at)}"></div>` : '<div class="mute">' + t('shop.closed') + '</div>'}</div>`;
     }).join('');
   } catch (e) { L.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
 }
@@ -689,31 +689,83 @@ setInterval(() => document.querySelectorAll('[data-end]').forEach(el => {
   el.textContent = t('shop.endsIn', [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':'));
 }), 1000);
 let poll;
+// ---- ซื้อภาพ: เลือกช่องทางจ่าย (PromptPay / บัตร / PayPal) ----
+let payCfg = null, buyDay = null;
+async function payConfig() { if (!payCfg) payCfg = await api('/payments/config'); return payCfg; }
+// ติดตามสถานะออเดอร์จนจ่ายเสร็จหรือไม่สำเร็จ แล้วแสดงปุ่มดาวน์โหลด
+function watchOrder(orderId) {
+  clearInterval(poll);
+  const check = async () => {
+    if (!$('payD').open) { clearInterval(poll); return; }
+    try {
+      const st = await api('/orders/' + orderId);
+      if (st.status === 'paid') {
+        clearInterval(poll); $('qr').hidden = true;
+        $('payT').textContent = t('pay.ok');
+        $('paySt').textContent = t('pay.got', st.edition_no);
+        const lib = await api('/me/library'); const it = lib.find(x => x.id === orderId);
+        if (it) { $('payDl').href = it.download_url; $('payDl').hidden = false; }
+      } else if (st.status !== 'pending') { clearInterval(poll); $('paySt').textContent = t('pay.fail'); }
+    } catch {}
+  };
+  check(); poll = setInterval(check, 3000);
+}
+function showWaiting(title) {
+  $('qr').hidden = true; $('payDl').hidden = true;
+  $('payT').textContent = title; $('paySt').textContent = t('pay.wait');
+  if (!$('payD').open) $('payD').showModal();
+}
 $('shopL').onclick = async e => {
   const b = e.target.closest('[data-buy]'); if (!b || needLogin()) return;
   b.disabled = true;
   try {
-    const o = await api(`/canvases/${b.dataset.buy}/buy`, { method: 'POST' });
+    const c = await payConfig();
+    buyDay = b.dataset.buy;
+    $('mPP').hidden = !c.promptpay; $('mCard').hidden = !c.card; $('mPayPal').hidden = !c.paypal;
+    if (!c.promptpay && !c.card && !c.paypal) { toast(t('pay.none'), true); return; }
+    $('methD').showModal();
+  } catch (er) { toast(er.message, true); } finally { b.disabled = false; }
+};
+const buy = body => api(`/canvases/${buyDay}/buy`, { method: 'POST', body });
+$('mPP').onclick = async () => {
+  $('methD').close();
+  try {
+    const o = await buy({ method: 'promptpay' });
     $('qr').src = o.qr_image || ''; $('qr').hidden = !o.qr_image;
     $('payT').textContent = t('pay.scan', baht(o.amount_satang));
     $('paySt').textContent = t('pay.wait'); $('payDl').hidden = true;
     $('payD').showModal();
-    clearInterval(poll);
-    poll = setInterval(async () => {
-      if (!$('payD').open) { clearInterval(poll); return; }
-      try {
-        const st = await api('/orders/' + o.order_id);
-        if (st.status === 'paid') {
-          clearInterval(poll); $('qr').hidden = true;
-          $('payT').textContent = t('pay.ok');
-          $('paySt').textContent = t('pay.got', st.edition_no);
-          const lib = await api('/me/library'); const it = lib.find(x => x.id === o.order_id);
-          if (it) { $('payDl').href = it.download_url; $('payDl').hidden = false; }
-        } else if (st.status !== 'pending') { clearInterval(poll); $('paySt').textContent = t('pay.fail'); }
-      } catch {}
-    }, 3000);
+    watchOrder(o.order_id);
   } catch (er) { toast(er.message, true); }
-  b.disabled = false;
+};
+// บัตร: ฟอร์มบัตรของ Omise เปิดเป็นหน้าต่างของ Omise เอง เลขบัตรส่งตรงไป Omise แล้วเราได้แค่ token
+function loadOmise() {
+  if (window.OmiseCard) return Promise.resolve();
+  return new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.omise.co/omise.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+}
+$('mCard').onclick = async () => {
+  $('methD').close();
+  try {
+    const c = await payConfig();
+    const item = document.querySelector(`[data-buy="${CSS.escape(buyDay)}"]`);
+    await loadOmise();
+    OmiseCard.configure({ publicKey: c.omise_public_key });
+    OmiseCard.open({
+      amount: Number(item?.dataset.price) || 0, currency: 'THB', frameLabel: 'Daily Paint', submitLabel: t('pay.cardGo'),
+      defaultPaymentMethod: 'credit_card', otherPaymentMethods: [], locale: I18N.lang === 'en' ? 'en' : 'th',
+      onCreateTokenSuccess: async token => {
+        try {
+          const o = await buy({ method: 'card', token });
+          if (o.authorize_uri) { location.href = o.authorize_uri; return; } // ธนาคารขอยืนยัน 3-D Secure
+          showWaiting(t('pay.card')); watchOrder(o.order_id);
+        } catch (er) { toast(er.message, true); }
+      },
+    });
+  } catch (er) { console.error(er); toast(t('pay.cardFail'), true); }
+};
+$('mPayPal').onclick = async () => {
+  $('methD').close();
+  try { const o = await buy({ method: 'paypal' }); location.href = o.approve_url; } catch (er) { toast(er.message, true); }
 };
 
 // ================= คลังภาพ =================
@@ -828,6 +880,9 @@ document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click
   // กลับมาจาก Google: รับโทเคนจาก # แล้วลบออกจากแถบที่อยู่ทันที
   const h = new URLSearchParams(location.hash.slice(1));
   let gLogin = false, gLinked = false;
+  // กลับมาจาก 3-D Secure หรือ PayPal: เปิดหน้าต่างสถานะการจ่าย
+  const paidId = /^[0-9a-f-]{36}$/i.test(h.get('paid') || '') ? h.get('paid') : null;
+  if (paidId) history.replaceState(null, '', location.pathname + location.search + '#shop');
   if (h.has('login') || h.has('autherr')) {
     history.replaceState(null, '', location.pathname + location.search + '#paint');
     if (h.get('login')) { token = h.get('login'); localStorage.setItem('token', token); gLogin = true; gLinked = h.get('linked') === '1'; }
@@ -837,6 +892,7 @@ document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click
   if (token) { try { setAuth(await api('/me')); } catch { setAuth(null); } }
   if (gLogin && me) toast(gLinked ? t('auth.linked') : t('auth.welcome', me.display_name));
   route();
+  if (paidId && me) { showWaiting(t('pay.check')); watchOrder(paidId); }
   if (!canvas) loadCanvas(); // ให้สีของวันมีผลทุกหน้า
 })();
 })();

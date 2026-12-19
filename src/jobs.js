@@ -8,6 +8,7 @@ import { randomPalette, randomTheme } from './random.js';
 import { renderCanvas, renderPreview } from './render.js';
 import { retrieveCharge } from './omise.js';
 import { applyCharge } from './payments.js';
+import { paypalEnabled, syncPaypalOrder } from './paypal.js';
 import * as storage from './storage.js';
 
 // ชื่อไฟล์ภาพตัวอย่างแบบมีลายน้ำ (ไฟล์ preview.png แบบเก่าไม่มีลายน้ำ จะถูกสร้างใหม่)
@@ -79,7 +80,7 @@ export async function closeSales(now = Date.now()) {
 // - ออเดอร์ที่ไม่มีเลข charge (สร้าง charge ไม่สำเร็จ/เซิร์ฟเวอร์ดับ) เกิน 1 ชั่วโมง ถือว่าล้มเหลว
 export async function reconcilePending(now = Date.now()) {
   const t = new Date(now);
-  await q(`UPDATE orders SET status='failed' WHERE status='pending' AND omise_charge_id IS NULL AND created_at < $1::timestamptz - interval '1 hour'`, [t]);
+  await q(`UPDATE orders SET status='failed' WHERE status='pending' AND omise_charge_id IS NULL AND paypal_order_id IS NULL AND created_at < $1::timestamptz - interval '1 hour'`, [t]);
   const { rows } = await q(
     `SELECT id, omise_charge_id FROM orders
       WHERE status='pending' AND omise_charge_id IS NOT NULL AND created_at < $1::timestamptz - interval '1 minute'
@@ -90,7 +91,23 @@ export async function reconcilePending(now = Date.now()) {
     await q(`UPDATE orders SET checked_at=$2 WHERE id=$1`, [o.id, t]);
     try { await applyCharge(await retrieveCharge(o.omise_charge_id)); } catch (e) { console.error('[reconcile]', o.id, e.omise?.message || e.message); }
   }
-  return rows.length;
+  // PayPal: ผู้ซื้อยืนยันแล้วแต่ปิดหน้าไปก่อนกลับมา → capture ให้; ไม่ยืนยันภายใน 1 วัน → หมดอายุ
+  let pp = [];
+  if (paypalEnabled()) {
+    pp = (await q(
+      `SELECT id FROM orders
+        WHERE status='pending' AND provider='paypal' AND paypal_order_id IS NOT NULL
+          AND created_at < $1::timestamptz - interval '1 minute' AND created_at > $1::timestamptz - interval '3 days'
+          AND (checked_at IS NULL OR checked_at < $1::timestamptz - interval '2 minutes')
+        ORDER BY checked_at NULLS FIRST, created_at LIMIT 20`, [t])).rows;
+    for (const o of pp) {
+      await q(`UPDATE orders SET checked_at=$2 WHERE id=$1`, [o.id, t]);
+      try { await syncPaypalOrder(o.id); } catch (e) { console.error('[reconcile paypal]', o.id, e.paypal?.name || e.message); }
+    }
+    await q(`UPDATE orders SET status='expired' WHERE status='pending' AND provider='paypal' AND created_at < $1::timestamptz - interval '1 day'
+               AND checked_at > created_at`, [t]);
+  }
+  return rows.length + pp.length;
 }
 
 // ลบแคนวาสว่างที่ไม่ควรมี (วันก่อนเปิดเว็บ) ซึ่งเคยถูกสร้างได้จากที่อยู่ /api/aseprite/day
