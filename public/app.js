@@ -722,14 +722,20 @@ $('shopL').onclick = async e => {
     const c = await payConfig();
     buyDay = b.dataset.buy;
     $('mPP').hidden = !c.promptpay; $('mCard').hidden = !c.card; $('mPayPal').hidden = !c.paypal;
+    // บอกผู้ซื้อว่าจ่ายผ่านใคร (Stripe มี Apple Pay / Google Pay ด้วย)
+    $('mCardDesc').textContent = t(c.card_gateway === 'stripe' ? 'pay.mCarddS' : 'pay.mCardd');
+    $('mPPDesc').textContent = t(c.promptpay_gateway === 'stripe' ? 'pay.mPPdS' : 'pay.mPPd');
     if (!c.promptpay && !c.card && !c.paypal) { toast(t('pay.none'), true); return; }
     $('methD').showModal();
   } catch (er) { toast(er.message, true); } finally { b.disabled = false; }
 };
 const buy = body => api(`/canvases/${buyDay}/buy`, { method: 'POST', body });
+// Stripe: ไปจ่ายที่หน้าของ Stripe แล้วกลับมาที่ #paid=...
+const goStripe = async method => { const o = await buy({ method }); location.href = o.checkout_url; };
 $('mPP').onclick = async () => {
   $('methD').close();
   try {
+    if ((await payConfig()).promptpay_gateway === 'stripe') { await goStripe('promptpay'); return; }
     const o = await buy({ method: 'promptpay' });
     $('qr').src = o.qr_image || ''; $('qr').hidden = !o.qr_image;
     $('payT').textContent = t('pay.scan', baht(o.amount_satang));
@@ -747,6 +753,7 @@ $('mCard').onclick = async () => {
   $('methD').close();
   try {
     const c = await payConfig();
+    if (c.card_gateway === 'stripe') { await goStripe('card'); return; }
     const item = document.querySelector(`[data-buy="${CSS.escape(buyDay)}"]`);
     await loadOmise();
     OmiseCard.configure({ publicKey: c.omise_public_key });

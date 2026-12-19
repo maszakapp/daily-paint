@@ -73,6 +73,14 @@ npm start                   # เปิด http://localhost:3000
 **บัตร (ผ่าน Omise):** ขอเปิดรับบัตรในบัญชี Omise แล้วใส่ public key (`pkey_...`) ใน `OMISE_PUBLIC_KEY`
 ฟอร์มบัตรเป็นของ Omise เลขบัตรไม่ผ่านเซิร์ฟเวอร์เรา ถ้าธนาคารขอ 3-D Secure ระบบพาผู้ซื้อไปยืนยันแล้วกลับมาเช็กกับ Omise ให้เอง
 
+**Stripe (บัตร, PromptPay, Apple Pay / Google Pay ผ่านหน้าจ่ายของ Stripe):**
+1. dashboard.stripe.com › Developers › API keys › คัดลอก Publishable key และ Secret key ใส่ `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`
+2. Developers › Webhooks › Add endpoint: URL `https://โดเมนของคุณ/api/webhooks/stripe`
+   เลือก `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`,
+   `payment_intent.succeeded`, `payment_intent.payment_failed`, `charge.refunded`, `charge.dispute.created` แล้วคัดลอก Signing secret ใส่ `STRIPE_WEBHOOK_SECRET`
+3. ถ้ามีทั้ง Omise และ Stripe หน้าเว็บแสดงบัตรและ PromptPay อย่างละปุ่มเดียว: ตั้ง `CARD_PROVIDER` (ค่าเริ่มต้น `stripe`) และ `PROMPTPAY_PROVIDER` (ค่าเริ่มต้น `omise`)
+   ถ้าเปิดข้อพิพาท (dispute) ระบบหักรายได้ของภาพนั้นทั้งหมดทันที
+
 **PayPal:**
 1. developer.paypal.com › Apps & Credentials › สร้างแอป (เริ่มที่ Sandbox) › ได้ Client ID และ Secret
 2. ในแอปเดียวกัน › Webhooks › Add webhook: URL `https://โดเมนของคุณ/api/webhooks/paypal`

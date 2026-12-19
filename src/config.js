@@ -24,6 +24,13 @@ export const config = {
   paypalClientSecret: (process.env.PAYPAL_CLIENT_SECRET || '').trim(),
   paypalMode: (process.env.PAYPAL_MODE || 'sandbox').trim() === 'live' ? 'live' : 'sandbox',
   paypalWebhookId: (process.env.PAYPAL_WEBHOOK_ID || '').trim(),
+  // Stripe Checkout (ไม่ตั้ง = ไม่ใช้ Stripe)
+  stripeSecretKey: (process.env.STRIPE_SECRET_KEY || '').trim(),
+  stripePublishableKey: (process.env.STRIPE_PUBLISHABLE_KEY || '').trim(),
+  stripeWebhookSecret: (process.env.STRIPE_WEBHOOK_SECRET || '').trim(),
+  // ถ้ามีทั้ง Omise และ Stripe ให้แต่ละช่องทางใช้ผู้ให้บริการไหน (ค่าเริ่มต้น: บัตร = stripe, PromptPay = omise)
+  cardProvider: (process.env.CARD_PROVIDER || 'stripe').trim().toLowerCase(),
+  promptpayProvider: (process.env.PROMPTPAY_PROVIDER || 'omise').trim().toLowerCase(),
   // อีเมลติดต่อที่แสดงในหน้านโยบายความเป็นส่วนตัวและข้อกำหนด
   contactEmail: (process.env.CONTACT_EMAIL || 'maszakapp@gmail.com').trim(),
   // เข้าสู่ระบบด้วย Google (ไม่ตั้ง = ไม่แสดงปุ่ม)
