@@ -78,7 +78,7 @@ async function loadCanvas() {
     const firstDay = !canvas || canvas.day !== d.day;
     canvas = d;
     server = new Map(d.pixels.map(([n, p]) => [n >> 3, { c: n & 7, p }]));
-    if (firstDay) { pending = new Map(); undoS = []; redoS = []; renderPal(); }
+    if (firstDay) { pending = new Map(); undoS = []; redoS = []; sel = null; renderPal(); }
     $('dayNo').textContent = 'DAY ' + d.number;
     applyDayColors(d.palette);
     $('themeH').removeAttribute('data-i18n'); $('themeH').textContent = themeOf(d);
@@ -146,9 +146,10 @@ function renderPal() {
 }
 function setColor(i) { color = i; renderPal(); if (tool !== 'brush') setTool('brush'); }
 $('pal').onclick = e => { const b = e.target.closest('button'); if (b) setColor(+b.dataset.c); };
-function setTool(t) { tool = t; document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t)); $('stage').classList.toggle('panning', t === 'move'); }
+function setTool(name) { tool = name; document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === name)); $('stage').classList.toggle('panning', name === 'move'); if (name !== 'stamp' && typeof op !== 'undefined' && op && op.kind === 'stamp') { rewind(); stroke = null; op = null; stampData = null; draw(); }
+  cv.style.cursor = name === 'select' ? 'cell' : name === 'pick' ? 'copy' : name === 'stamp' ? 'copy' : ''; if (typeof syncOpts === 'function') syncOpts(); }
 document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
-document.querySelectorAll('[data-size]').forEach(b => b.onclick = () => { size = +b.dataset.size; document.querySelectorAll('[data-size]').forEach(x => x.classList.toggle('on', x === b)); });
+document.querySelectorAll('[data-size]').forEach(b => b.onclick = () => sizeTo(+b.dataset.size));
 
 // ซูม
 function fitZ() {
@@ -188,17 +189,30 @@ $('gridB').onclick = () => { grid = !grid; $('gridB').classList.toggle('on', gri
 $('stage').addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1 : -1, e); } }, { passive: false });
 new ResizeObserver(() => { if (!zoom) applyZoom(); }).observe($('stage'));
 
-// วาด
+// ================= เครื่องมือวาด (แบบ Aseprite) =================
+// stroke = Map(ตำแหน่ง -> ค่าเดิมใน pending ก่อนเริ่มการกระทำนี้) ใช้ทั้งย้อนกลับและพรีวิวรูปทรง
+let pixelPerfect = true, shapeFill = false, symX = false, symY = false;
+let used = 0, usedStart = 0, limitWarn = 0;
+let op = null;            // การกระทำที่กำลังทำ: {kind, x0, y0, ...}
+let sel = null;           // พื้นที่ที่เลือก {x0,y0,x1,y1} (รวมขอบ)
 function cell(e) { const r = cv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) * W / r.width), Math.floor((e.clientY - r.top) * W / r.height)]; }
-let limitWarn = 0;
+const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < W;
+const isMine = i => { const pd = pending.get(i); return pd !== undefined ? pd >= 0 : server.get(i)?.p === me?.id; };
 function change(i, next) {
   const prev = pending.has(i) ? pending.get(i) : undefined;
   if (prev === next) return;
-  stroke.push([i, prev]);
+  const before = isMine(i);
+  if (!stroke.has(i)) stroke.set(i, prev);
   if (next === undefined) pending.delete(i); else pending.set(i, next);
+  used += isMine(i) - before;
 }
-function paintAt(x, y, erase) {
-  if (x < 0 || y < 0 || x >= W || y >= W) return;
+// ย้อนการกระทำปัจจุบันทั้งหมด (ใช้ตอนพรีวิวรูปทรง/ย้ายพื้นที่)
+function rewind() {
+  for (const [i, v] of stroke) { if (v === undefined) pending.delete(i); else pending.set(i, v); }
+  stroke.clear(); used = usedStart;
+}
+function paintAt(x, y, erase, col = color) {
+  if (!inside(x, y)) return;
   const i = y * W + x;
   if (erase) {
     const pd = pending.get(i);
@@ -206,68 +220,351 @@ function paintAt(x, y, erase) {
     if (server.get(i)?.p === me.id && pd === undefined) change(i, -1);
     return;
   }
-  const cur = colorAt(i), mine = ownerAt(i) === me.id;
-  if (cur === color && mine) return;
-  const lim = canvas.limit || 10000;
-  const adds = !mine || cur === null;
-  if (adds && usedCount() >= lim) { if (Date.now() - limitWarn > 3000) { limitWarn = Date.now(); toast(t('paint.quota'), true); } return; }
-  // ถ้าเปลี่ยนกลับเป็นสีเดิมของตัวเองบนเซิร์ฟเวอร์ ก็ไม่ต้องส่ง
+  const cur = colorAt(i), mine = isMine(i);
+  if (cur === col && mine) return;
+  if (!mine && used >= (canvas.limit || 10000)) {
+    if (Date.now() - limitWarn > 3000) { limitWarn = Date.now(); toast(t('paint.quota'), true); }
+    return;
+  }
   const sv = server.get(i);
-  change(i, sv && sv.p === me.id && sv.c === color ? undefined : color);
+  change(i, sv && sv.p === me.id && sv.c === col ? undefined : col);
 }
-function dab(x, y, er) { const o = Math.floor((size - 1) / 2); for (let j = 0; j < size; j++) for (let k = 0; k < size; k++) paintAt(x - o + k, y - o + j, er); }
-function line(x0, y0, x1, y1, er) { const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let e = dx + dy; for (;;) { dab(x0, y0, er); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } } }
-let last = null, erasing = false, panning = null, spaceDown = false;
+// จุดสะท้อนตามโหมดสมมาตร
+function mirrors(x, y) {
+  const pts = [[x, y]];
+  if (symX) pts.push([W - 1 - x, y]);
+  if (symY) pts.push([x, W - 1 - y]);
+  if (symX && symY) pts.push([W - 1 - x, W - 1 - y]);
+  return pts;
+}
+const plot = (x, y, er, col) => { for (const [a, b] of mirrors(x, y)) paintAt(a, b, er, col); };
+function dab(x, y, er) { const o = Math.floor((size - 1) / 2); for (let j = 0; j < size; j++) for (let k = 0; k < size; k++) plot(x - o + k, y - o + j, er); }
+function linePts(x0, y0, x1, y1, fn) { const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let e = dx + dy; for (;;) { fn(x0, y0); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } } }
+
+// ดินสอ Pixel-perfect: ตัดพิกเซลมุม L ที่เกินออก (เหมือน Aseprite)
+function brushPoint(x, y) {
+  const path = op.path, lp = path[path.length - 1];
+  if (lp && lp[0] === x && lp[1] === y) return;
+  const pp = pixelPerfect && size === 1 && !op.erase;
+  // จำค่าของจุดนี้ก่อนวาด เพื่อคืนค่าได้ถ้าเป็นมุมเกิน
+  const before = pp ? mirrors(x, y).filter(([a, b]) => inside(a, b)).map(([a, b]) => { const i = b * W + a; return [i, pending.has(i) ? pending.get(i) : undefined, stroke.has(i)]; }) : null;
+  dab(x, y, op.erase);
+  path.push([x, y, before]);
+  if (pp && path.length >= 3) {
+    const [a, b, c] = path.slice(-3);
+    const orth = (p, q) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) === 1;
+    if (orth(a, b) && orth(b, c) && Math.abs(a[0] - c[0]) === 1 && Math.abs(a[1] - c[1]) === 1) {
+      for (const [i, v, had] of b[2]) {
+        const was = isMine(i);
+        if (v === undefined) pending.delete(i); else pending.set(i, v);
+        used += isMine(i) - was;
+        if (!had) stroke.delete(i);
+      }
+      path.splice(path.length - 2, 1);
+    }
+  }
+}
+
+// รูปทรง
+function constrain(x0, y0, x1, y1, kind) {
+  let dx = x1 - x0, dy = y1 - y0;
+  if (kind === 'line') {
+    const ax = Math.abs(dx), ay = Math.abs(dy);
+    if (ax > ay * 2) dy = 0; else if (ay > ax * 2) dx = 0; else { const m = Math.max(ax, ay); dx = Math.sign(dx) * m; dy = Math.sign(dy) * m; }
+  } else { const m = Math.max(Math.abs(dx), Math.abs(dy)); dx = (Math.sign(dx) || 1) * m; dy = (Math.sign(dy) || 1) * m; }
+  return [x0 + dx, y0 + dy];
+}
+function drawShape(kind, x0, y0, x1, y1) {
+  if (kind === 'line') { linePts(x0, y0, x1, y1, (x, y) => dab(x, y, false)); return; }
+  const l = Math.min(x0, x1), r = Math.max(x0, x1), tp = Math.min(y0, y1), b = Math.max(y0, y1);
+  if (kind === 'rect') {
+    if (shapeFill) { for (let y = tp; y <= b; y++) for (let x = l; x <= r; x++) plot(x, y, false); return; }
+    for (let x = l; x <= r; x++) { dab(x, tp, false); dab(x, b, false); }
+    for (let y = tp; y <= b; y++) { dab(l, y, false); dab(r, y, false); }
+    return;
+  }
+  // วงรี: เลือกพิกเซลที่จุดกึ่งกลางอยู่ในวงรี; เส้นขอบ = พิกเซลในวงรีที่ติดกับข้างนอก
+  const cx = (l + r + 1) / 2, cy = (tp + b + 1) / 2, rx = (r - l + 1) / 2, ry = (b - tp + 1) / 2;
+  const inE = (x, y) => x >= l && x <= r && y >= tp && y <= b && ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1.0001;
+  for (let y = tp; y <= b; y++) for (let x = l; x <= r; x++) {
+    if (!inE(x, y)) continue;
+    if (shapeFill) plot(x, y, false);
+    else if (!inE(x - 1, y) || !inE(x + 1, y) || !inE(x, y - 1) || !inE(x, y + 1)) dab(x, y, false);
+  }
+}
+
+// ถังเทสี: เติมพื้นที่ติดกันที่สีเดียวกัน (4 ทิศ)
+function bucket(x, y) {
+  const start = y * W + x, target = colorAt(start);
+  if (target === color) return;
+  const seen = new Uint8Array(W * W), q = [start]; seen[start] = 1;
+  const lim = canvas.limit || 10000;
+  while (q.length) {
+    const i = q.pop(), px = i % W, py = i >> 8;
+    if (used >= lim && !isMine(i)) { if (Date.now() - limitWarn > 3000) { limitWarn = Date.now(); toast(t('paint.quota'), true); } break; }
+    plot(px, py, false);
+    for (const [nx, ny] of [[px + 1, py], [px - 1, py], [px, py + 1], [px, py - 1]]) {
+      if (!inside(nx, ny)) continue;
+      const n = ny * W + nx;
+      if (!seen[n] && colorAt(n) === target) { seen[n] = 1; q.push(n); }
+    }
+  }
+}
+
+// เลือกพื้นที่ + ย้ายเฉพาะพิกเซลของตัวเอง
+const normSel = (x0, y0, x1, y1) => ({ x0: Math.max(0, Math.min(x0, x1)), y0: Math.max(0, Math.min(y0, y1)), x1: Math.min(W - 1, Math.max(x0, x1)), y1: Math.min(W - 1, Math.max(y0, y1)) });
+const inSel = (x, y) => sel && x >= sel.x0 && x <= sel.x1 && y >= sel.y0 && y <= sel.y1;
+function showSel() {
+  const el = $('sel');
+  if (!sel) { el.style.display = 'none'; return; }
+  Object.assign(el.style, { display: 'block', left: sel.x0 / W * 100 + '%', top: sel.y0 / W * 100 + '%', width: (sel.x1 - sel.x0 + 1) / W * 100 + '%', height: (sel.y1 - sel.y0 + 1) / W * 100 + '%' });
+}
+function moveSelection(dx, dy) {
+  rewind();
+  for (const [x, y] of op.items) paintAt(x, y, true);
+  for (const [x, y, c] of op.items) paintAt(x + dx, y + dy, false, c);
+  sel = { x0: op.sel.x0 + dx, y0: op.sel.y0 + dy, x1: op.sel.x1 + dx, y1: op.sel.y1 + dy };
+}
+function eraseSelection() {
+  if (!sel || !canEdit()) return;
+  begin();
+  for (let y = sel.y0; y <= sel.y1; y++) for (let x = sel.x0; x <= sel.x1; x++) paintAt(x, y, true);
+  commit(); draw();
+}
+
+// ---- เริ่ม/จบการกระทำ (หนึ่งการกระทำ = ย้อนกลับได้ครั้งเดียว)
+function begin() { stroke = new Map(); used = usedCount(); usedStart = used; }
+function commit() { if (stroke && stroke.size) { undoS.push([...stroke]); redoS = []; } stroke = null; op = null; }
+function canEdit(quiet) {
+  if (!canvas) return false;
+  if (!me) { if (!quiet) needLogin(); return false; }
+  if (me.role !== 'painter' && me.role !== 'admin') { if (!quiet) toast(t('paint.notPainter'), true); return false; }
+  if (canvas.status !== 'open') { if (!quiet) toast(t('paint.closed'), true); return false; }
+  return true;
+}
+
+let panning = null, spaceDown = false;
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => {
   if (tool === 'move' || spaceDown || e.button === 1) { const st = $('stage'); panning = { x: e.clientX, y: e.clientY, l: st.scrollLeft, t: st.scrollTop }; cv.setPointerCapture(e.pointerId); return; }
   if (!canvas) return;
   const [x, y] = cell(e);
-  if (tool === 'pick') { const c = colorAt(y * W + x); if (c !== null) setColor(c); return; }
-  if (needLogin()) return;
-  if (me.role !== 'painter' && me.role !== 'admin') { toast(t('paint.notPainter'), true); return; }
-  if (canvas.status !== 'open') { toast(t('paint.closed'), true); return; }
+  // ดูดสี (หรือกด Alt ค้างตอนวาด แบบ Aseprite)
+  if (tool === 'pick' || (e.altKey && tool !== 'select')) { const c = colorAt(y * W + x); if (c !== null) { color = c; renderPal(); } return; }
+  if (!canEdit()) return;
   e.preventDefault(); cv.setPointerCapture(e.pointerId);
-  erasing = tool === 'erase' || e.button === 2; stroke = []; last = [x, y]; dab(x, y, erasing); draw();
+  if (tool === 'stamp') {
+    if (!stampData) { setTool('brush'); return; }
+    if (!op) { begin(); op = { kind: 'stamp' }; }
+    op.down = true; stampAt(x, y); draw(); return;
+  }
+  const erase = tool === 'erase' || e.button === 2;
+  if (tool === 'select') {
+    if (sel && inSel(x, y) && e.button === 0) {
+      const items = [];
+      for (let yy = sel.y0; yy <= sel.y1; yy++) for (let xx = sel.x0; xx <= sel.x1; xx++) { const i = yy * W + xx; if (isMine(i) && colorAt(i) !== null) items.push([xx, yy, colorAt(i)]); }
+      begin(); op = { kind: 'moveSel', x0: x, y0: y, items, sel: { ...sel } };
+    } else { sel = null; op = { kind: 'newSel', x0: x, y0: y }; stroke = new Map(); }
+    showSel(); return;
+  }
+  begin();
+  if (tool === 'fill') { if (erase) dab(x, y, true); else bucket(x, y); commit(); draw(); return; }
+  if (['line', 'rect', 'ellipse'].includes(tool) && !erase) { op = { kind: tool, x0: x, y0: y }; drawShape(tool, x, y, x, y); draw(); return; }
+  op = { kind: 'brush', erase, path: [] }; brushPoint(x, y); draw();
 });
 cv.addEventListener('pointermove', e => {
-  const [x, y] = cell(e);
+  let [x, y] = cell(e);
   if (panning) { const st = $('stage'); st.scrollLeft = panning.l - (e.clientX - panning.x); st.scrollTop = panning.t - (e.clientY - panning.y); return; }
-  if (x >= 0 && y >= 0 && x < W && y < W) {
+  if (inside(x, y)) {
     const o = ownerAt(y * W + x);
     $('hover').textContent = `x ${x}, y ${y}` + (o != null ? ' · ' + t('paint.by') + ' ' + (o === me?.id ? t('paint.you') : (canvas?.painters?.[o] || t('paint.painter'))) : '');
   }
-  if (!stroke) return; line(...last, x, y, erasing); last = [x, y]; draw();
+  if (!op || op.kind === 'stamp') return;
+  if (op.kind === 'brush') { const lp = op.path[op.path.length - 1] || [x, y]; linePts(lp[0], lp[1], x, y, brushPoint); }
+  else if (op.kind === 'newSel') { sel = normSel(op.x0, op.y0, x, y); showSel(); return; }
+  else if (op.kind === 'moveSel') { moveSelection(x - op.x0, y - op.y0); showSel(); }
+  else { if (e.shiftKey) [x, y] = constrain(op.x0, op.y0, x, y, op.kind); rewind(); drawShape(op.kind, op.x0, op.y0, x, y); }
+  draw();
 });
-const up = () => { panning = null; if (!stroke) return; if (stroke.length) { undoS.push(stroke); redoS = []; } stroke = null; };
+const up = () => {
+  panning = null;
+  if (!op) return;
+  if (op.kind === 'stamp') { if (!op.down) return; const n = stroke ? stroke.size : 0; commit(); stampData = null; setTool('brush'); draw(); toast(t('stamp.placed', n.toLocaleString())); return; }
+  if (op.kind === 'newSel') { op = null; stroke = null; if (sel && sel.x0 === sel.x1 && sel.y0 === sel.y1) sel = null; showSel(); return; }
+  commit(); draw();
+};
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-function apply(st, from, to) {
+function apply(from, to) {
   const s = from.pop(); if (!s) return;
   const back = [];
   for (let k = s.length - 1; k >= 0; k--) { const [i, v] = s[k]; back.push([i, pending.has(i) ? pending.get(i) : undefined]); if (v === undefined) pending.delete(i); else pending.set(i, v); }
   to.push(back); draw();
 }
-$('undo').onclick = () => apply(null, undoS, redoS);
-$('redo').onclick = () => apply(null, redoS, undoS);
+$('undo').onclick = () => apply(undoS, redoS);
+$('redo').onclick = () => apply(redoS, undoS);
 $('clearPending').onclick = () => { if (!pending.size) return; undoS.push([...pending].map(([i, v]) => [i, v])); pending = new Map(); redoS = []; draw(); };
+
+// ตัวเลือกในแถบล่าง
+function syncOpts() {
+  $('ppB').classList.toggle('on', pixelPerfect); $('fillB').classList.toggle('on', shapeFill);
+  $('symXB').classList.toggle('on', symX); $('symYB').classList.toggle('on', symY);
+  $('axisX').style.display = symX ? 'block' : 'none'; $('axisY').style.display = symY ? 'block' : 'none';
+  $('ppB').hidden = tool !== 'brush'; $('fillB').hidden = !['rect', 'ellipse'].includes(tool);
+}
+$('ppB').onclick = () => { pixelPerfect = !pixelPerfect; syncOpts(); };
+$('fillB').onclick = () => { shapeFill = !shapeFill; syncOpts(); };
+$('symXB').onclick = () => { symX = !symX; syncOpts(); };
+$('symYB').onclick = () => { symY = !symY; syncOpts(); };
+const sizeTo = n => { size = Math.max(1, Math.min(4, n)); document.querySelectorAll('[data-size]').forEach(x => x.classList.toggle('on', +x.dataset.size === size)); };
+
+// คีย์ลัดแบบ Aseprite
 addEventListener('keydown', e => {
   if (!$('v-paint').classList.contains('on') || e.target.matches('input,select,textarea')) return;
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? $('redo').click() : $('undo').click(); return; }
   if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); $('redo').click(); return; }
-  if (e.ctrlKey || e.metaKey) return;
+  if ((e.ctrlKey || e.metaKey) && k === "'") { e.preventDefault(); $('gridB').click(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === 'd') { e.preventDefault(); sel = null; showSel(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const keys = { b: 'brush', e: 'erase', i: 'pick', l: 'line', g: 'fill', m: 'select', h: 'move' };
   if (k === ' ') { spaceDown = true; $('stage').classList.add('panning'); e.preventDefault(); }
-  else if (k === 'b') setTool('brush'); else if (k === 'e') setTool('erase'); else if (k === 'i') setTool('pick');
-  else if (k === 'g') $('gridB').click(); else if (k === '+' || k === '=') zoomBy(1); else if (k === '-') zoomBy(-1);
+  else if (keys[k]) setTool(keys[k]);
+  else if (k === 'u') setTool(e.shiftKey ? 'ellipse' : 'rect');
+  else if (k === '[') sizeTo(size - 1); else if (k === ']') sizeTo(size + 1);
+  else if (k === '+' || k === '=') zoomBy(1); else if (k === '-') zoomBy(-1);
+  else if (k === 'escape') { sel = null; showSel(); cancelStamp(); }
+  else if (k === 'delete' || k === 'backspace') { if (sel) { e.preventDefault(); eraseSelection(); } }
   else if (/^[1-8]$/.test(k)) setColor(+k - 1);
 });
 addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; $('stage').classList.toggle('panning', tool === 'move'); } });
 
-// ภาพอ้างอิง
-$('ovFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const o = $('ovImg'); o.src = URL.createObjectURL(f); o.style.display = $('ovOn').checked ? 'block' : 'none'; o.style.opacity = $('ovOp').value / 100; };
+// ---- ภาพอ้างอิง: รูปทั่วไป หรือไฟล์ .aseprite / .ase
+async function inflate(bytes) {
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+}
+// อ่านเฟรมแรกของไฟล์ Aseprite แล้วรวมเลเยอร์ที่มองเห็นเป็นภาพเดียว
+async function aseToCanvas(buf) {
+  const dv = new DataView(buf), u8 = o => dv.getUint8(o), u16 = o => dv.getUint16(o, true), u32 = o => dv.getUint32(o, true), i16 = o => dv.getInt16(o, true);
+  if (u16(4) !== 0xA5E0) throw new Error('not aseprite');
+  const w = u16(8), h = u16(10), depth = u16(12), transIdx = u8(28);
+  const fstart = 128;
+  if (u16(fstart + 4) !== 0xF1FA) throw new Error('bad frame');
+  const nChunks = u32(fstart + 12) || u16(fstart + 6);
+  const layers = [], cels = [], pal = [];
+  let q = fstart + 16;
+  for (let k = 0; k < nChunks && q < buf.byteLength; k++) {
+    const sz = u32(q), type = u16(q + 4), d = q + 6;
+    if (type === 0x2004) layers.push({ visible: !!(u16(d) & 1), kind: u16(d + 2), opacity: u8(d + 12) });
+    else if (type === 0x2019) {
+      const n = u32(d), from = u32(d + 4); let r = d + 20;
+      for (let j = from; j < from + n; j++) { const f = u16(r); pal[j] = [u8(r + 2), u8(r + 3), u8(r + 4), u8(r + 5)]; r += 6; if (f & 1) r += 2 + u16(r); }
+    } else if ((type === 0x0004 || type === 0x0011) && !pal.length) {
+      let r = d + 2, idx = 0; const packets = u16(d);
+      for (let p = 0; p < packets; p++) { idx += u8(r); let n = u8(r + 1) || 256; r += 2; const m = type === 0x0011 ? 4 : 1; while (n--) { pal[idx++] = [u8(r) * m, u8(r + 1) * m, u8(r + 2) * m, 255]; r += 3; } }
+    } else if (type === 0x2005) {
+      const ct = u16(d + 7);
+      if (ct === 0 || ct === 2) {
+        let px = new Uint8Array(buf, d + 20, sz - 26);
+        if (ct === 2) px = await inflate(px);
+        cels.push({ li: u16(d), x: i16(d + 2), y: i16(d + 4), op: u8(d + 6), cw: u16(d + 16), ch: u16(d + 18), px });
+      }
+    }
+    q += sz;
+  }
+  const out = document.createElement('canvas'); out.width = w; out.height = h;
+  const ox = out.getContext('2d');
+  cels.sort((a, b) => a.li - b.li);
+  for (const c of cels) {
+    const L = layers[c.li]; if (L && (!L.visible || L.kind === 1)) continue;
+    const tmp = document.createElement('canvas'); tmp.width = c.cw; tmp.height = c.ch;
+    const tx = tmp.getContext('2d'), im = tx.createImageData(c.cw, c.ch), o = im.data, n = c.cw * c.ch;
+    for (let i = 0; i < n; i++) {
+      if (depth === 32) { o[i * 4] = c.px[i * 4]; o[i * 4 + 1] = c.px[i * 4 + 1]; o[i * 4 + 2] = c.px[i * 4 + 2]; o[i * 4 + 3] = c.px[i * 4 + 3]; }
+      else if (depth === 16) { const v = c.px[i * 2]; o[i * 4] = o[i * 4 + 1] = o[i * 4 + 2] = v; o[i * 4 + 3] = c.px[i * 2 + 1]; }
+      else { const ix = c.px[i], col = pal[ix] || [0, 0, 0, 0]; o[i * 4] = col[0]; o[i * 4 + 1] = col[1]; o[i * 4 + 2] = col[2]; o[i * 4 + 3] = ix === transIdx ? 0 : col[3]; }
+    }
+    tx.putImageData(im, 0, 0);
+    ox.globalAlpha = (c.op / 255) * ((L?.opacity ?? 255) / 255);
+    ox.drawImage(tmp, c.x, c.y);
+  }
+  return out;
+}
+let ovSize = null;
+function placeOverlay() {
+  const o = $('ovImg');
+  if ($('ovReal').checked && ovSize) Object.assign(o.style, { width: ovSize[0] / W * 100 + '%', height: ovSize[1] / W * 100 + '%', objectFit: 'fill' });
+  else Object.assign(o.style, { width: '100%', height: '100%', objectFit: 'contain' });
+}
+$('ovFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const o = $('ovImg');
+  try {
+    if (/\.(aseprite|ase)$/i.test(f.name)) {
+      const c = await aseToCanvas(await f.arrayBuffer());
+      ovSize = [c.width, c.height]; o.src = c.toDataURL();
+    } else {
+      o.src = URL.createObjectURL(f);
+      await o.decode().catch(() => {}); ovSize = [o.naturalWidth, o.naturalHeight];
+    }
+    o.style.display = $('ovOn').checked ? 'block' : 'none'; o.style.opacity = $('ovOp').value / 100; placeOverlay();
+  } catch (er) { console.error(er); toast(t('ov.bad'), true); }
+};
 $('ovOp').oninput = e => $('ovImg').style.opacity = e.target.value / 100;
 $('ovOn').onchange = e => { if ($('ovImg').src) $('ovImg').style.display = e.target.checked ? 'block' : 'none'; };
+$('ovReal').onchange = placeOverlay;
 $('mineOnly').onchange = e => { mineOnly = e.target.checked; draw(); };
+
+// ---- วางภาพลงแคนวาส (เช่น ภาพที่วาดใน Aseprite): แปลงสีเป็นจานสีของวันนี้ แล้วคลิกวาง
+let stampData = null;
+function nearest(r, g, b) {
+  const rgb = canvas.palette.map(hex); let best = 0, bd = Infinity;
+  rgb.forEach(([R, G, B], i) => { const d = 2 * (r - R) ** 2 + 4 * (g - G) ** 2 + 3 * (b - B) ** 2; if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+function prepareStamp(src) {
+  let w = src.width, h = src.height;
+  const k = Math.min(1, W / Math.max(w, h));
+  if (k < 1) toast(t('stamp.big'));
+  w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(src, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, items = [], cache = new Map();
+  for (let i = 0; i < w * h; i++) {
+    if (d[i * 4 + 3] < 128) continue;
+    const key = (d[i * 4] << 16) | (d[i * 4 + 1] << 8) | d[i * 4 + 2];
+    if (!cache.has(key)) cache.set(key, nearest(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]));
+    items.push([i % w, Math.floor(i / w), cache.get(key)]);
+  }
+  return { w, h, items };
+}
+function stampAt(x, y) {
+  rewind();
+  const ox = x - Math.floor(stampData.w / 2), oy = y - Math.floor(stampData.h / 2);
+  for (const [dx, dy, c] of stampData.items) plot(ox + dx, oy + dy, false, c);
+}
+function cancelStamp() { if (op && op.kind === 'stamp') { rewind(); stroke = null; op = null; draw(); } stampData = null; if (tool === 'stamp') setTool('brush'); }
+$('stampBtn').onclick = () => { if (canEdit()) $('stampFile').click(); };
+$('stampFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f || !canvas) return;
+  try {
+    let src;
+    if (/\.(aseprite|ase)$/i.test(f.name)) src = await aseToCanvas(await f.arrayBuffer());
+    else { src = new Image(); src.src = URL.createObjectURL(f); await src.decode(); }
+    stampData = prepareStamp(src);
+    if (!stampData.items.length) { stampData = null; toast(t('ov.bad'), true); return; }
+    setTool('stamp'); toast(t('stamp.ready'));
+  } catch (er) { console.error(er); toast(t('ov.bad'), true); }
+};
+// พรีวิวตอนชี้เมาส์ / ลากบนจอสัมผัส แล้วปล่อยหรือคลิกเพื่อวาง
+cv.addEventListener('pointermove', e => {
+  if (tool !== 'stamp' || !stampData || panning) return;
+  const [x, y] = cell(e);
+  if (!op) { begin(); op = { kind: 'stamp', down: false }; }
+  if (op.kind === 'stamp') { stampAt(x, y); draw(); }
+});
+cv.addEventListener('pointerleave', () => { if (op && op.kind === 'stamp' && !op.down) { rewind(); stroke = null; op = null; draw(); } });
+
+
 
 // บันทึก
 $('save').onclick = async () => {
@@ -290,7 +587,7 @@ setInterval(() => {
   if ($('cd').dataset.v !== txt) { $('cd').dataset.v = txt; $('cd').innerHTML = [...txt].map(ch => ch === ':' ? '<i>:</i>' : `<b>${ch}</b>`).join(''); }
   if (s === 0 && !document.hidden) loadCanvas();
 }, 1000);
-setInterval(() => { if ($('v-paint').classList.contains('on') && !document.hidden && !stroke) loadCanvas(); }, 5000);
+setInterval(() => { if ($('v-paint').classList.contains('on') && !document.hidden && !op) loadCanvas(); }, 5000);
 function showPaint() { loadCanvas().then(applyZoom); }
 
 // ================= ร้านภาพ =================

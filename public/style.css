@@ -164,3 +164,20 @@ dialog h3{font-size:22px}
 .reg{display:none}
 #authF.register .reg{display:grid}
 .gal .feature .meta{justify-content:flex-start;gap:18px}
+
+/* เครื่องมือแบบ Aseprite */
+.rail{max-height:calc(100vh - 110px);overflow-y:auto;scrollbar-width:none}
+.rail button{width:42px;height:42px}
+.opts{display:flex;gap:2px}
+.opts .tog{width:40px;height:40px;min-width:0;padding:0;border:0;border-radius:12px;background:none;font:700 12px/1 var(--disp)}
+.opts .tog.on{background:var(--acc);color:var(--acc-ink)}
+#sel{position:absolute;display:none;pointer-events:none;outline:1.5px dashed #000;box-shadow:0 0 0 1.5px #fff;animation:ants 1s linear infinite}
+@keyframes ants{50%{outline-color:#fff;box-shadow:0 0 0 1.5px #000}}
+.axis{position:absolute;display:none;pointer-events:none;background:var(--acc);opacity:.8}
+.axis.x{left:50%;top:0;bottom:0;width:2px;margin-left:-1px}
+.axis.y{top:50%;left:0;right:0;height:2px;margin-top:-1px}
+.stampbox{display:grid;gap:6px;border:1.5px dashed var(--hair);border-radius:18px;padding:12px}
+.stamp{width:100%;min-height:50px;border-radius:14px;font-weight:600;background:var(--soft);border:0}
+.stamp:hover:not(:disabled){background:var(--ink);color:var(--paper)}
+.stampbox .lbl{margin:0}
+@media(max-width:1060px){.rail{max-height:none}}

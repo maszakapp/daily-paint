@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>เพ้นท์รวมรายวัน</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 4 4%22 shape-rendering=%22crispEdges%22%3E%3Crect width=%222%22 height=%222%22 fill=%22%23222%22/%3E%3Crect x=%222%22 width=%222%22 height=%222%22 fill=%22%23ff5b2e%22/%3E%3Crect y=%222%22 width=%222%22 height=%222%22 fill=%22%23ffd23f%22/%3E%3Crect x=%222%22 y=%222%22 width=%222%22 height=%222%22 fill=%22%230052ff%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;700;900&family=Kanit:wght@300;400;600;800&family=Silkscreen&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
@@ -33,6 +34,11 @@
     <aside class="rail" role="toolbar">
       <button data-tool="brush" class="on" data-i18n-title="tool.brushT" data-i18n-aria="tool.brush"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20c2 0 4-1 4-3a2 2 0 0 0-4 0"/><path d="M8 17 19 6a2 2 0 0 0-3-3L5 14"/></svg></button>
       <button data-tool="erase" data-i18n-title="tool.eraseT" data-i18n-aria="tool.erase"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20h13"/><path d="M4 15 14 5l6 6-9 9H8z"/><path d="m9 10 6 6"/></svg></button>
+      <button data-tool="line" data-i18n-title="tool.lineT" data-i18n-aria="tool.line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5"/><circle cx="5" cy="19" r="1.5"/><circle cx="19" cy="5" r="1.5"/></svg></button>
+      <button data-tool="rect" data-i18n-title="tool.rectT" data-i18n-aria="tool.rect"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1"/></svg></button>
+      <button data-tool="ellipse" data-i18n-title="tool.ellipseT" data-i18n-aria="tool.ellipse"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="8.5" ry="6.5"/></svg></button>
+      <button data-tool="fill" data-i18n-title="tool.fillT" data-i18n-aria="tool.fill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 11 7-7 7 7-7 7z"/><path d="M5 11h14"/><path d="M20 16s-1.5 2-1.5 3a1.5 1.5 0 0 0 3 0c0-1-1.5-3-1.5-3z"/></svg></button>
+      <button data-tool="select" data-i18n-title="tool.selectT" data-i18n-aria="tool.select"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4" stroke-dasharray="2 2.5"/><path d="M12 9v6M9 12h6"/></svg></button>
       <button data-tool="pick" data-i18n-title="tool.pickT" data-i18n-aria="tool.pick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 4 6 6-3 3-6-6z"/><path d="M11 7 4 14v4h4l7-7"/></svg></button>
       <button data-tool="move" data-i18n-title="tool.moveT" data-i18n-aria="tool.move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></button>
       <span class="sep"></span>
@@ -52,6 +58,8 @@
           <canvas id="cv" width="256" height="256"></canvas>
           <img id="ovImg" alt="">
           <div id="grid"></div>
+          <div id="axisX" class="axis x"></div><div id="axisY" class="axis y"></div>
+          <div id="sel"></div>
         </div>
       </div>
       <div class="dock">
@@ -59,6 +67,13 @@
         <span class="sep"></span>
         <div class="sizes" data-i18n-title="tool.size">
           <button data-size="1" class="on" aria-label="1px"><i style="--s:4px"></i></button><button data-size="2" aria-label="2px"><i style="--s:7px"></i></button><button data-size="3" aria-label="3px"><i style="--s:10px"></i></button><button data-size="4" aria-label="4px"><i style="--s:13px"></i></button>
+        </div>
+        <span class="sep"></span>
+        <div class="opts">
+          <button id="ppB" class="tog on" data-i18n-title="opt.ppT">PP</button>
+          <button id="fillB" class="tog" hidden data-i18n-title="opt.filled"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1" fill="currentColor"/></svg></button>
+          <button id="symXB" class="tog" data-i18n-title="opt.symX"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 7 4 12l5 5zM15 7l5 5-5 5z"/></svg></button>
+          <button id="symYB" class="tog" data-i18n-title="opt.symY"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18" stroke-dasharray="2 2"/><path d="M7 9l5-5 5 5zM7 15l5 5 5-5z"/></svg></button>
         </div>
       </div>
       <div id="hover" class="hint" data-i18n="paint.hoverHint">ชี้ที่แคนวาสเพื่อดูว่าใครวาด</div>
@@ -74,12 +89,18 @@
         <div class="lbl" id="pendingTx" data-i18n="paint.noChanges">ยังไม่มีการเปลี่ยนแปลง</div>
       </div>
       <button id="save" class="cta" disabled data-i18n="paint.save">บันทึกลงแคนวาส</button>
+      <div class="stampbox">
+        <button id="stampBtn" class="stamp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span data-i18n="stamp.btn">วางภาพลงแคนวาส</span></button>
+        <input type="file" id="stampFile" accept=".png,.gif,.webp,.jpg,.jpeg,.aseprite,.ase,image/*" hidden>
+        <p class="lbl" data-i18n="stamp.desc">PNG หรือ .aseprite</p>
+      </div>
       <div id="painters"></div>
       <details class="ov">
         <summary data-i18n="ov.title">ภาพอ้างอิง (Overlay)</summary>
         <p class="lbl" data-i18n="ov.desc">วางภาพไว้บนแคนวาสเพื่อวาดตาม เห็นแค่คุณคนเดียว ไม่ถูกบันทึก</p>
-        <input type="file" id="ovFile" accept="image/*">
+        <input type="file" id="ovFile" accept=".png,.gif,.webp,.jpg,.jpeg,.aseprite,.ase,image/*">
         <label><span data-i18n="ov.opacity">ความจาง</span> <input type="range" id="ovOp" min="0" max="100" value="40"></label>
+        <label><input type="checkbox" id="ovReal"> <span data-i18n="ov.real">ขนาดจริง 1:1</span></label>
         <label><input type="checkbox" id="ovOn" checked> <span data-i18n="ov.show">แสดงภาพอ้างอิง</span></label>
         <label><input type="checkbox" id="mineOnly"> <span data-i18n="ov.mine">แสดงเฉพาะพิกเซลของฉัน</span></label>
       </details>
