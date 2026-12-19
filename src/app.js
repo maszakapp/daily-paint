@@ -1,6 +1,7 @@
 import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { api, webhook } from './routes.js';
@@ -59,7 +60,25 @@ export function createApp() {
 
   // หน้าเว็บ (โฟลเดอร์ public)
   const pub = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
-  app.use(express.static(pub));
+  // หน้าแรก: ใส่เลขเวอร์ชันของไฟล์ (?v=แฮชของเนื้อไฟล์) ให้ app.js / i18n.js / style.css
+  // พอ deploy เวอร์ชันใหม่ เบราว์เซอร์จะโหลดไฟล์ใหม่ทันที ไม่ใช้ของเก่าที่จำไว้
+  let indexCache = null;
+  const indexHtml = async () => {
+    if (indexCache) return indexCache;
+    let html = await fs.readFile(path.join(pub, 'index.html'), 'utf8');
+    for (const f of ['app.js', 'i18n.js', 'style.css']) {
+      const v = createHash('sha256').update(await fs.readFile(path.join(pub, f))).digest('hex').slice(0, 10);
+      html = html.replaceAll(`"/${f}"`, `"/${f}?v=${v}"`);
+    }
+    return (indexCache = html);
+  };
+  app.get(['/', '/index.html'], async (req, res, next) => {
+    try { res.type('html').set('Cache-Control', 'no-cache').send(await indexHtml()); } catch (e) { next(e); }
+  });
+  app.use(express.static(pub, {
+    // ไฟล์ที่มีเลขเวอร์ชันเก็บในเครื่องได้นาน เพราะเวอร์ชันใหม่จะได้ที่อยู่ใหม่ ที่เหลือต้องถามเซิร์ฟเวอร์ทุกครั้ง
+    setHeaders(res, file) { res.set('Cache-Control', /\.(js|css)$/.test(file) && res.req.query.v ? 'public, max-age=31536000, immutable' : 'no-cache'); },
+  }));
 
   app.use((err, req, res, next) => {
     console.error(err);
