@@ -48,7 +48,11 @@ function setAuth(data) {
   $('meChip').hidden = !me;
   if (me) { $('meAv').src = avatarURL(me.id, me.avatar_ver); $('meName').textContent = me.display_name; }
   stats();
+  if (canvas) loadCanvas(); // สิทธิ์เปลี่ยน: เลือกเลเยอร์ที่แก้ได้ใหม่ (ทีม = แคนวาสหลัก, คนอื่น = เลเยอร์แขก)
 }
+// ซ่อน/แสดงเลเยอร์แขก (จำไว้ในเครื่อง)
+$('showGuest').checked = showGuest;
+$('showGuest').onchange = e => { showGuest = e.target.checked; localStorage.setItem('showGuest', showGuest ? '1' : '0'); draw(); };
 
 // ---------- เข้าสู่ระบบ ----------
 let regMode = false;
@@ -95,7 +99,11 @@ addEventListener('hashchange', route);
 // ================= หน้าวาด =================
 const cv = $('cv'), cx = cv.getContext('2d'), img = cx.createImageData(W, W);
 let canvas = null;              // ข้อมูลแคนวาสจากเซิร์ฟเวอร์
-let server = new Map();         // ตำแหน่ง -> {c, p}
+let server = new Map();         // เลเยอร์ที่ฉันแก้ได้: ตำแหน่ง -> {c, p} (ทีม = แคนวาสหลัก, แขก = เลเยอร์แขก)
+let other = new Map();          // อีกเลเยอร์หนึ่ง (แก้ไม่ได้)
+// เลเยอร์แขก: คนนอกทีมวาดเล่นบนเลเยอร์แยกทับแคนวาสหลัก ไม่อยู่ในภาพที่ขาย ทุกคนซ่อน/แสดงได้
+let guestMode = false, showGuest = localStorage.getItem('showGuest') !== '0';
+const isTeam = () => !!me && (me.role === 'painter' || me.role === 'admin');
 let pending = new Map();        // ตำแหน่ง -> สี (0-7) หรือ -1 = ลบ
 let undoS = [], redoS = [], stroke = null;
 let tool = 'brush', size = 1, color = 0, zoom = 0, grid = false, mineOnly = false;
@@ -112,8 +120,16 @@ async function loadCanvas() {
   try {
     const d = await api('/canvas/today');
     const firstDay = !canvas || canvas.day !== d.day;
+    // เปลี่ยนเลเยอร์ที่แก้ได้เมื่อสิทธิ์เปลี่ยน (เช่น เข้าสู่ระบบ) งานที่ยังไม่บันทึกของเลเยอร์เดิมทิ้งไป
+    const gm = !!me && !isTeam(), modeChanged = gm !== guestMode;
+    guestMode = gm;
     canvas = d;
-    server = new Map(d.pixels.map(([n, p]) => [n >> 4, { c: n & 15, p }]));
+    const main = new Map(d.pixels.map(([n, p]) => [n >> 4, { c: n & 15, p }]));
+    const guest = new Map((d.guest || []).map(([n, p]) => [n >> 4, { c: n & 15, p }]));
+    server = guestMode ? guest : main; other = guestMode ? main : guest;
+    if (modeChanged && !firstDay) { pending = new Map(); undoS = []; redoS = []; }
+    $('guestNote').hidden = !guestMode;
+    $('guestN').textContent = guest.size ? guest.size.toLocaleString() : '';
     if (firstDay) { if (canvas && pending.size) toast(t('paint.dayChanged'), true); pending = new Map(); undoS = []; redoS = []; sel = null; renderPal(); }
     $('dayNo').textContent = 'DAY ' + d.number;
     applyDayColors(d.palette);
@@ -133,13 +149,24 @@ function colorAt(i) {
   if (pd !== undefined) return pd === -1 ? null : pd;
   return server.get(i)?.c ?? null;
 }
+// สีและเจ้าของที่เห็นจริง: เลเยอร์แขกทับแคนวาสหลัก (ถ้าแสดงอยู่ ส่วนแขกเองเห็นเลเยอร์ของตัวเองเสมอ)
+function layers(i) {
+  const c = colorAt(i), mine = c !== null && (!mineOnly || ownerAt(i) === me?.id) ? c : null, o = other.get(i);
+  return guestMode ? { main: o ? o.c : null, mainP: o?.p, guest: mine, guestP: ownerAt(i) }
+                   : { main: mine, mainP: ownerAt(i), guest: o ? o.c : null, guestP: o?.p };
+}
+const guestVisible = () => guestMode || showGuest;
+function shownOwner(i) {
+  const l = layers(i);
+  return guestVisible() && l.guest !== null ? l.guestP : (l.main !== null ? l.mainP : null);
+}
 function draw() {
   if (!canvas) return;
   // ช่องว่าง (และพิกเซลที่ลบแล้ว) แสดงเป็นสีพื้นหลังของวัน = สีที่สว่างที่สุดในจานสี
-  const rgb = canvas.palette.map(hex), d = img.data, bg = rgb[canvas.bg ?? bgIndex(canvas.palette)];
+  const rgb = canvas.palette.map(hex), d = img.data, bg = rgb[canvas.bg ?? bgIndex(canvas.palette)], gv = guestVisible();
   for (let i = 0; i < W * W; i++) {
-    const c = colorAt(i), show = c !== null && (!mineOnly || ownerAt(i) === me?.id);
-    const q = show ? rgb[c] : bg;
+    const l = layers(i), c = gv && l.guest !== null ? l.guest : l.main;
+    const q = c !== null ? rgb[c] : bg;
     d[i * 4] = q[0]; d[i * 4 + 1] = q[1]; d[i * 4 + 2] = q[2]; d[i * 4 + 3] = 255;
   }
   cx.putImageData(img, 0, 0);
@@ -166,15 +193,20 @@ function stats() {
   m.title = total ? t('paint.share', (n / total * 100).toFixed(1)) : '';
   const ch = pending.size;
   $('pendingTx').textContent = ch ? t('paint.pending', ch.toLocaleString()) : t('paint.noChanges');
-  const canPaint = me && (me.role === 'painter' || me.role === 'admin') && canvas.status === 'open';
+  const canPaint = !!me && canvas.status === 'open';
   $('save').disabled = !ch || !canPaint;
-  $('save').textContent = !me ? t('paint.loginToPaint') : !canPaint ? t('paint.needPainter') : t('paint.save');
+  $('save').textContent = !me ? t('paint.loginToPaint') : guestMode ? t('guest.save') : t('paint.save');
+  $('pxLbl').textContent = t(guestMode ? 'guest.px' : 'paint.pxToday');
   renderPainters();
 }
 function renderPainters() {
   const cnt = new Map();
-  for (const [i] of server) { const o = ownerAt(i); if (o != null) cnt.set(o, (cnt.get(o) || 0) + 1); }
-  for (const [i, c] of pending) if (c >= 0 && !server.has(i)) cnt.set(me.id, (cnt.get(me.id) || 0) + 1);
+  // รายชื่อนักวาดนับเฉพาะแคนวาสหลัก (ไม่นับเลเยอร์แขก)
+  if (guestMode) for (const [, v] of other) cnt.set(v.p, (cnt.get(v.p) || 0) + 1);
+  else {
+    for (const [i] of server) { const o = ownerAt(i); if (o != null) cnt.set(o, (cnt.get(o) || 0) + 1); }
+    for (const [i, c] of pending) if (c >= 0 && !server.has(i)) cnt.set(me.id, (cnt.get(me.id) || 0) + 1);
+  }
   const rows = [...cnt].sort((a, b) => b[1] - a[1]), tot = rows.reduce((s, r) => s + r[1], 0) || 1;
   const nm = id => id === me?.id ? t('paint.you') : (canvas.painters?.[id] || t('paint.painter'));
   const col = k => `var(--p${[2, 4, 6, 3, 5, 1, 7, 0][k % 8]})`;
@@ -381,7 +413,6 @@ function commit() { if (stroke && stroke.size) { undoS.push([...stroke]); redoS 
 function canEdit(quiet) {
   if (!canvas) return false;
   if (!me) { if (!quiet) needLogin(); return false; }
-  if (me.role !== 'painter' && me.role !== 'admin') { if (!quiet) toast(t('paint.notPainter'), true); return false; }
   if (canvas.status !== 'open') { if (!quiet) toast(t('paint.closed'), true); return false; }
   return true;
 }
@@ -419,7 +450,7 @@ cv.addEventListener('pointermove', e => {
   let [x, y] = cell(e);
   if (panning) { const st = $('stage'); st.scrollLeft = panning.l - (e.clientX - panning.x); st.scrollTop = panning.t - (e.clientY - panning.y); return; }
   if (inside(x, y)) {
-    const o = ownerAt(y * W + x);
+    const o = shownOwner(y * W + x);
     $('hover').textContent = `x ${x}, y ${y}` + (o != null ? ' · ' + t('paint.by') + ' ' + (o === me?.id ? t('paint.you') : (canvas?.painters?.[o] || t('paint.painter'))) : '');
   }
   if (!op || op.kind === 'stamp') return;
@@ -579,6 +610,12 @@ function decodeDP(text) {
 function decodePointsWith(text, paletteLen) {
   let arr;
   try { arr = JSON.parse(String(text).replace(/^\uFEFF/, '').trim()); } catch { return { error: 'code.badJson' }; }
+  // ไฟล์รุ่นใหม่จากสคริปต์: {"day":"YYYY-MM-DD","pixels":[...]} (เลขสีอ้างอิงจานสีของวันนั้น) รุ่นเก่า/อื่นเป็น [...]
+  let date = null;
+  if (arr && !Array.isArray(arr) && typeof arr === 'object') {
+    date = typeof arr.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(arr.day) ? arr.day : null;
+    arr = arr.pixels;
+  }
   if (!Array.isArray(arr)) return { error: 'code.badJson' };
   if (!arr.length) return { error: 'code.empty' };
   if (arr.length > W * W) return { error: 'code.tooMany' };
@@ -590,13 +627,13 @@ function decodePointsWith(text, paletteLen) {
     if (c >= paletteLen) { skipped++; continue; }
     seen.set(y * W + x, [x, y, c]); // ตำแหน่งซ้ำ ใช้อันหลังสุด
   }
-  return { date: null, cells: [...seen.values()], skipped, outside };
+  return { date, cells: [...seen.values()], skipped, outside };
 }
 const decodePoints = text => decodePointsWith(text, canvas.palette.length);
 $('codeBtn').onclick = () => { if (canEdit()) { $('codeIn').value = ''; $('codeD').showModal(); setTimeout(() => $('codeIn').focus(), 50); } };
 // วางโค้ด/ไฟล์ลงแคนวาสเป็นพิกเซลที่ยังไม่บันทึก ให้ตรวจดูแล้วกดบันทึกเอง
 function placeCode(raw) {
-  const d = raw.replace(/^\uFEFF/, '').trim().startsWith('[') ? decodePoints(raw) : decodeDP(raw);
+  const d = /^[[{]/.test(raw.replace(/^\uFEFF/, '').trim()) ? decodePoints(raw) : decodeDP(raw);
   if (!d) { toast(t('code.bad'), true); return; }
   if (d.error) { toast(t(d.error, d.n), true); return; }
   if (d.date && d.date !== canvas.day) { toast(t('code.wrongDay', { a: d.date, b: canvas.day }), true); return; }
@@ -676,13 +713,15 @@ $('save').onclick = async () => {
   const items = [...pending];
   $('save').disabled = true; $('save').textContent = t('paint.saving');
   let sent = 0;
+  const url = guestMode ? '/canvas/today/guest-pixels' : '/canvas/today/pixels';
   try {
     for (let k = 0; k < items.length; k += SAVE_CHUNK) {
-      const set = [], erase = [];
-      for (const [i, c] of items.slice(k, k + SAVE_CHUNK)) (c >= 0 ? set : erase).push(c >= 0 ? [i % W, i >> 8, c] : [i % W, i >> 8]);
+      const chunk = items.slice(k, k + SAVE_CHUNK), set = [], erase = [];
+      for (const [i, c] of chunk) (c >= 0 ? set : erase).push(c >= 0 ? [i % W, i >> 8, c] : [i % W, i >> 8]);
       // ส่งวันที่ไปด้วย: ถ้าข้ามเที่ยงคืนแล้ว เซิร์ฟเวอร์จะปฏิเสธ ไม่เอาสีของเมื่อวานไปลงแคนวาสวันใหม่
-      await api('/canvas/today/pixels', { method: 'POST', body: { set, erase, day: canvas.day } });
-      for (const [i] of items.slice(k, k + SAVE_CHUNK)) pending.delete(i); // ชุดที่ส่งแล้วไม่ต้องส่งซ้ำ
+      await api(url, { method: 'POST', body: { set, erase, day: canvas.day } });
+      // ชุดที่ส่งแล้วไม่ต้องส่งซ้ำ แต่ถ้าวาดทับจุดนั้นระหว่างที่กำลังส่ง เก็บสีใหม่ไว้บันทึกรอบหน้า
+      for (const [i, c] of chunk) if (pending.get(i) === c) pending.delete(i);
       sent = Math.min(items.length, k + SAVE_CHUNK);
     }
     undoS = []; redoS = [];
@@ -845,7 +884,8 @@ async function showLibrary() {
 $('libL').onclick = e => { const r = e.target.closest('[data-replay]'); if (r) openReplay(r.dataset.replay, +r.dataset.n); };
 
 // ================= เล่นย้อนการวาด =================
-// เล่นตามลำดับที่บันทึกจริง ราว 20 วินาทีที่ความเร็ว 1× ไม่ว่าจะมีกี่พิกเซล
+// เล่นตามลำดับที่บันทึกจริง ราว 8 วินาทีที่ความเร็ว 1× ไม่ว่าจะมีกี่พิกเซล
+const REPLAY_MS = 8000;
 function replayBtn(c) { return c.has_replay ? `<button type="button" class="ghost replay-b" data-replay="${esc(c.day)}" data-n="${Number(c.number)}">${t('replay.btn')}</button>` : ''; }
 const RP = { ops: null, size: 256, rgb: [], bg: null, pos: 0, playing: false, timer: 0, img: null };
 // เติมภาพเล่นย้อนด้วยสีพื้นหลังของวัน
@@ -875,7 +915,7 @@ function replaySetPlaying(on) {
   let last = performance.now();
   const step = now => {
     if (!RP.playing || !$('replayD').open) return replaySetPlaying(false);
-    const per = total / 20000 * Number($('replaySpeed').value); // ops ต่อมิลลิวินาที
+    const per = total / REPLAY_MS * Number($('replaySpeed').value); // ops ต่อมิลลิวินาที
     const next = Math.min(total, RP.pos + Math.max(1, Math.round((now - last) * per)));
     last = now; replayDrawTo(next);
     if (next >= total) return replaySetPlaying(false);
@@ -933,8 +973,23 @@ async function showAdmin() {
     const tm = new Date(Date.parse(today.day) + 864e5).toISOString().slice(0, 10);
     $('thDay').innerHTML = `<option value="${today.day}">${t('adm.today', today.day)}</option><option value="${tm}">${t('adm.tomorrow', tm)}</option>`;
     fillThemeForm(today);
+    // เลเยอร์แขกของวันนี้: จำนวนจุดของแต่ละคน และปุ่มล้าง
+    const gc = new Map();
+    for (const [, u] of today.guest || []) gc.set(u, (gc.get(u) || 0) + 1);
+    $('admGuest').innerHTML = gc.size
+      ? [...gc].sort((a, b) => b[1] - a[1]).map(([u, n]) => `<li><span>${esc(today.painters?.[u] || '#' + u)}</span><b>${n.toLocaleString()}</b><button data-gu="${u}">${t('guest.clearOne')}</button></li>`).join('')
+      : '<li class="mute">' + t('guest.empty') + '</li>';
+    $('admGuestAll').dataset.day = today.day;
   } catch (e) { toast(e.message, true); }
 }
+async function clearGuest(user) {
+  try {
+    const r = await api(`/admin/canvases/${$('admGuestAll').dataset.day}/guest` + (user ? `?user=${encodeURIComponent(user)}` : ''), { method: 'DELETE' });
+    toast(t('guest.cleared', r.removed.toLocaleString())); showAdmin(); loadCanvas();
+  } catch (e) { toast(e.message, true); }
+}
+$('admGuestAll').onclick = () => clearGuest(null);
+$('admGuest').onclick = e => { const b = e.target.closest('[data-gu]'); if (b) clearGuest(b.dataset.gu); };
 $('users').onchange = async e => { const s = e.target.closest('[data-u]'); if (!s) return; try { await api('/admin/users/' + s.dataset.u, { method: 'PATCH', body: { role: s.value } }); toast(t('adm.roleOk')); } catch (er) { toast(er.message, true); } };
 $('pays').onclick = async e => { const b = e.target.closest('[data-p]'); if (!b) return; try { await api(`/admin/payouts/${b.dataset.p}/${b.dataset.a}`, { method: 'POST' }); toast(t('adm.updated')); showAdmin(); } catch (er) { toast(er.message, true); } };
 function fillThemeForm(c) {

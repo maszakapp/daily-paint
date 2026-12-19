@@ -90,11 +90,13 @@
       <h1 id="themeH" data-i18n="paint.loading">กำลังโหลด…</h1>
       <div class="cdbox"><span class="lbl" data-i18n="paint.closesIn">แคนวาสปิดในอีก</span><div id="cd" class="flip"></div></div>
       <div class="quota">
-        <div class="qhead"><span><b id="used">0</b></span><span class="lbl" data-i18n="paint.pxToday">พิกเซลของคุณบนแคนวาสวันนี้</span></div>
+        <div class="qhead"><span><b id="used">0</b></span><span class="lbl" id="pxLbl" data-i18n="paint.pxToday">พิกเซลของคุณบนแคนวาสวันนี้</span></div>
         <div id="meter" class="qbar" aria-hidden="true"></div>
         <div class="lbl" id="pendingTx" data-i18n="paint.noChanges">ยังไม่มีการเปลี่ยนแปลง</div>
       </div>
       <button id="save" class="cta" disabled data-i18n="paint.save">บันทึกลงแคนวาส</button>
+      <p id="guestNote" class="lbl guest-note" hidden data-i18n="guest.note">คุณวาดบนเลเยอร์แขก วาดเล่นได้ แต่ไม่อยู่ในภาพที่ขาย</p>
+      <label class="guest-tog"><input type="checkbox" id="showGuest" checked> <span data-i18n="guest.show">แสดงภาพวาดของแขก</span> <span id="guestN" class="lbl"></span></label>
       <button id="replayToday" class="ghost replay-b" hidden data-i18n="replay.btnToday">▶ เล่นย้อนการวาดวันนี้</button>
       <div id="painters"></div>
       <div id="palExport" class="palx lbl"></div>
@@ -206,6 +208,8 @@
     </div>
     <div class="card"><h3 data-i18n="adm.users">ผู้ใช้</h3><p class="mute" data-i18n="adm.usersHint">ตั้งเพื่อนๆ เป็น “นักวาด” เพื่อให้วาดและรับส่วนแบ่งได้</p><ul id="users" class="list"></ul></div>
   </div>
+  <div class="card" style="margin-top:20px"><h3 data-i18n="guest.admTitle">เลเยอร์แขกวันนี้</h3><p class="mute" data-i18n="guest.admHint">ภาพที่คนนอกทีมวาดเล่น ไม่อยู่ในภาพที่ขาย ล้างได้ทั้งหมดหรือทีละคน</p>
+    <ul id="admGuest" class="list"></ul><button type="button" id="admGuestAll" class="danger" data-i18n="guest.clearAll">ล้างเลเยอร์แขกทั้งหมด</button></div>
   <div class="card" style="margin-top:20px"><h3 data-i18n="adm.payouts">คำขอถอนเงิน</h3><p class="mute" data-i18n="adm.payHint">โอนผ่าน PromptPay ให้เรียบร้อยก่อน แล้วค่อยกด “โอนแล้ว”</p><ul id="pays" class="list"></ul></div>
 </section>
 
@@ -274,7 +278,7 @@
     <div class="replay-ctl">
       <button type="button" id="replayPlay" class="big" data-i18n="replay.play">▶ เล่น</button>
       <label class="lbl"><span data-i18n="replay.speed">ความเร็ว</span>
-        <select id="replaySpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+        <select id="replaySpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
       </label>
       <span id="replayPct" class="lbl">0%</span>
     </div>

@@ -82,6 +82,21 @@ function DP.bgIndex(palette)
   return best
 end
 
+-- ไฟล์ส่งออก: จำวันที่ไว้ด้วย เพราะเลขสี 0-7 ใช้ได้กับจานสีของวันนั้นวันเดียว
+-- {"day":"YYYY-MM-DD","pixels":[ บรรทัดละจุด ]} เว็บไม่รับไฟล์ของวันอื่น
+function DP.encodeExport(date, grid)
+  local pts, n = DP.encodePoints(grid)
+  return '{"day":"' .. tostring(date or ""):gsub("[^%d%-]", "") .. '","pixels":' .. pts .. "}", n
+end
+
+-- โฟลเดอร์ชั่วคราวที่คำสั่ง curl ใช้ได้: บน Windows ถ้าที่อยู่มีตัวอักษรนอก ASCII (เช่น ชื่อผู้ใช้ภาษาไทย)
+-- cmd.exe อ่านที่อยู่เพี้ยน curl จึงหาไฟล์ไม่เจอ ให้ใช้โฟลเดอร์ Public ของเครื่องแทน (ไฟล์ถูกลบหลังส่ง)
+function DP.safeTempDir(tempPath, isWindows, publicDir)
+  if not isWindows or not tostring(tempPath or ""):find("[\128-\255]") then return tempPath end
+  if publicDir and publicDir ~= "" and not publicDir:find("[\128-\255]") then return publicDir end
+  return "C:\\Users\\Public"
+end
+
 -- อ่านข้อความจากเซิร์ฟเวอร์: บรรทัด date, number, theme, แล้วสีบรรทัดละสี (8–16 สี)
 function DP.parseDay(text)
   local lines = {}
@@ -158,7 +173,8 @@ local function fetchFile(server, path, dest)
 end
 
 local function tempFile(name)
-  local dir = app.fs.tempPath or "."
+  -- ไฟล์ที่ส่งให้ curl ต้องอยู่ในที่อยู่ ASCII บน Windows (ดู DP.safeTempDir)
+  local dir = DP.safeTempDir(app.fs.tempPath or ".", app.os and app.os.windows, os.getenv("PUBLIC"))
   return app.fs.joinPath(dir, name)
 end
 
@@ -480,7 +496,7 @@ dlg:button {
     d:show()
 
     if d.data.copy then
-      local code = DP.encodePoints(grid)
+      local code = DP.encodeExport(info.date, grid)
       local copied = copyToClipboard(code)
       pcall(function() local f = io.open(tempFile("dailypaint-" .. layer.name:gsub("[^%w%-_]", "_") .. ".txt"), "w"); f:write(code); f:close() end)
       return app.alert { title = "Daily Paint", text = { copied and "คัดลอกโค้ดแล้ว วางในเว็บที่ปุ่ม 'วางโค้ดจาก Aseprite'" or "คัดลอกไม่สำเร็จ ลองใช้ Upload แทน" } }
@@ -559,7 +575,7 @@ dlg:button {
     if not d.data.ok or not d.data.path or d.data.path == "" then return end
     local f = io.open(d.data.path, "wb")
     if not f then return app.alert("บันทึกไฟล์ไม่ได้ / Couldn't save the file") end
-    f:write((DP.encodePoints(grid))); f:close()
+    f:write((DP.encodeExport(info.date, grid))); f:close()
     app.alert { title = "Daily Paint", text = {
       "บันทึกแล้ว " .. fmt(st.total) .. " พิกเซล / Saved " .. fmt(st.total) .. " pixels",
       d.data.path,
