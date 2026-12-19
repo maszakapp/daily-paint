@@ -172,12 +172,13 @@
 <dialog id="authD">
   <form method="dialog" id="authF" class="stack-f">
     <h3 id="authT" data-i18n="auth.login">เข้าสู่ระบบ</h3>
-    <label class="reg"><span data-i18n="auth.name">ชื่อที่แสดง</span><input id="aName" maxlength="40" autocomplete="nickname"></label>
+    
     <label><span data-i18n="auth.email">อีเมล</span><input id="aEmail" type="email" required autocomplete="email"></label>
     <label><span data-i18n="auth.pass">รหัสผ่าน</span><input id="aPass" type="password" required minlength="8" autocomplete="current-password"></label>
+    <label class="reg"><span data-i18n="auth.name">ชื่อที่แสดง (ไม่บังคับ)</span><input id="aName" maxlength="40" autocomplete="nickname" data-i18n-ph="auth.namePh"></label>
     <button id="aGo" class="big" data-i18n="auth.login">เข้าสู่ระบบ</button>
     <button type="button" id="aSwitch" class="link" data-i18n="auth.toReg">ยังไม่มีบัญชี? สมัครสมาชิก</button>
-    <button type="button" class="link" onclick="this.closest('dialog').close()" data-i18n="close">ปิด</button>
+    <button type="button" class="link" data-close data-i18n="close">ปิด</button>
   </form>
 </dialog>
 
@@ -187,7 +188,7 @@
     <p class="lbl" data-i18n="code.desc">โค้ดขึ้นต้นด้วย DP1; จากปุ่ม Export code ในสคริปต์</p>
     <textarea id="codeIn" rows="6" spellcheck="false" autocomplete="off" placeholder="DP1;2026-12-19;..."></textarea>
     <button class="big" data-i18n="code.go">วางลงแคนวาส</button>
-    <button type="button" class="link" onclick="this.closest('dialog').close()" data-i18n="close">ปิด</button>
+    <button type="button" class="link" data-close data-i18n="close">ปิด</button>
   </form>
 </dialog>
 
@@ -197,7 +198,7 @@
     <img id="qr" data-i18n-aria="pay.qr" alt="">
     <p id="paySt" class="mute" data-i18n="pay.wait">รอการชำระเงิน… ระบบจะอัปเดตเองเมื่อจ่ายสำเร็จ</p>
     <a id="payDl" class="btn big" hidden data-i18n="pay.download">ดาวน์โหลดภาพ</a>
-    <button type="button" onclick="this.closest('dialog').close()" data-i18n="close">ปิด</button>
+    <button type="button" data-close data-i18n="close">ปิด</button>
   </div>
 </dialog>
 

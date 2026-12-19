@@ -10,6 +10,7 @@ import { createPromptPayCharge, retrieveCharge, verifyWebhookSignature } from '.
 import { applyCharge } from './payments.js';
 import * as storage from './storage.js';
 import { renderLive, renderCanvas } from './render.js';
+import { rateLimit, loginLocked, loginFailed, loginOk } from './security.js';
 import { START_DAY } from './config.js';
 
 export const api = express.Router();
@@ -27,7 +28,7 @@ async function promoteIfListed(u) {
 }
 
 // ---------- บัญชีผู้ใช้ ----------
-api.post('/auth/register', wrap(async (req, res) => {
+api.post('/auth/register', rateLimit({ name: 'register', max: 10, windowMs: 3600e3 }), wrap(async (req, res) => {
   const { email, password, display_name } = req.body || {};
   if (typeof email !== 'string' || !/^\S+@\S+\.\S+$/.test(email)) return bad(res, 'อีเมลไม่ถูกต้อง');
   if (typeof password !== 'string' || password.length < 8) return bad(res, 'รหัสผ่านต้องยาวอย่างน้อย 8 ตัว');
@@ -48,10 +49,17 @@ api.post('/auth/register', wrap(async (req, res) => {
   }
 }));
 
-api.post('/auth/login', wrap(async (req, res) => {
+api.post('/auth/login', rateLimit({ name: 'login', max: 20, windowMs: 15 * 60e3 }), wrap(async (req, res) => {
   const { email, password } = req.body || {};
+  const key = String(email || '').trim().toLowerCase();
+  // ใส่รหัสผิด 5 ครั้งใน 15 นาที → บัญชีนั้นล็อกชั่วคราว (นับรวมทุก IP)
+  if (loginLocked(key)) return bad(res, 'ใส่รหัสผิดหลายครั้ง รอ 15 นาทีแล้วลองใหม่', 429);
   let u = (await q(`SELECT * FROM users WHERE email=lower($1)`, [String(email || '')])).rows[0];
-  if (!u || !(await bcrypt.compare(String(password || ''), u.password_hash))) return bad(res, 'อีเมลหรือรหัสผ่านไม่ถูกต้อง', 401);
+  if (!u || !(await bcrypt.compare(String(password || ''), u.password_hash))) {
+    loginFailed(key);
+    return bad(res, 'อีเมลหรือรหัสผ่านไม่ถูกต้อง', 401);
+  }
+  loginOk(key);
   u = await promoteIfListed(u);
   res.json({ token: signToken(u), user: publicUser(u) });
 }));
@@ -100,7 +108,7 @@ api.get('/canvas/today', wrap(async (req, res) => {
 }));
 
 // วาด/ลบพิกเซล (เฉพาะนักวาด) — โควตาและสิทธิ์ตรวจที่เซิร์ฟเวอร์
-api.post('/canvas/today/pixels', requireAuth, requireRole('painter', 'admin'), wrap(async (req, res) => {
+api.post('/canvas/today/pixels', requireAuth, requireRole('painter', 'admin'), rateLimit({ name: 'paint', max: 60, windowMs: 60e3, by: 'user' }), wrap(async (req, res) => {
   const set = Array.isArray(req.body?.set) ? req.body.set : [];
   const erase = Array.isArray(req.body?.erase) ? req.body.erase : [];
   if (set.length + erase.length > 20000) return bad(res, 'ส่งพิกเซลมากเกินไปในครั้งเดียว');
@@ -199,7 +207,7 @@ async function canvasImage(day, kind) {
 }
 
 // ---------- ร้านค้า ----------
-api.post('/canvases/:day/buy', requireAuth, wrap(async (req, res) => {
+api.post('/canvases/:day/buy', requireAuth, rateLimit({ name: 'buy', max: 10, windowMs: 10 * 60e3, by: 'user' }), wrap(async (req, res) => {
   const day = req.params.day;
   if (!isDay(day)) return bad(res, 'วันที่ไม่ถูกต้อง');
   const cv = (await q(`SELECT * FROM canvases WHERE day=$1`, [day])).rows[0];
@@ -266,7 +274,7 @@ api.get('/me/earnings', requireAuth, requireRole('painter', 'admin'), wrap(async
   res.json({ balance_satang: bal, min_payout_satang: config.minPayoutSatang, history: hist, payouts });
 }));
 
-api.post('/me/payouts', requireAuth, requireRole('painter', 'admin'), wrap(async (req, res) => {
+api.post('/me/payouts', requireAuth, requireRole('painter', 'admin'), rateLimit({ name: 'payout', max: 5, windowMs: 3600e3, by: 'user' }), wrap(async (req, res) => {
   const amount = Math.floor(Number(req.body?.amount_satang));
   if (!Number.isFinite(amount) || amount < config.minPayoutSatang) return bad(res, `ถอนขั้นต่ำ ${config.minPayoutSatang / 100} บาท`);
   const out = await tx(async c => {

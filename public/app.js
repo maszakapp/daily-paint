@@ -736,6 +736,9 @@ document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => I18N.set
 addEventListener('langchange', () => { $('authBtn').textContent = me ? t('auth.logout') + ' (' + me.display_name + ')' : t('auth.login'); if (canvas) { $('themeH').textContent = themeOf(canvas); renderPal(); } route(); });
 I18N.apply();
 
+// ปุ่มปิดหน้าต่าง (แทน onclick ในหน้าเว็บ เพื่อให้ผ่านนโยบายความปลอดภัย CSP)
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+
 // ---------- เริ่ม ----------
 (async () => {
   if (token) { try { setAuth(await api('/me')); } catch { setAuth(null); } }

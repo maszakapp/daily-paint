@@ -4,11 +4,13 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { api, webhook } from './routes.js';
+import { securityHeaders } from './security.js';
 
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  app.use(securityHeaders);
 
   // webhook ต้องมาก่อน express.json() เพราะต้องใช้ body ดิบตรวจลายเซ็น
   app.use(webhook);

@@ -6,7 +6,7 @@ const D = {
   'nav.earnings': ['รายได้', 'Earnings'], 'nav.admin': ['ผู้ดูแล', 'Admin'],
   'auth.login': ['เข้าสู่ระบบ', 'Log in'], 'auth.logout': ['ออกจากระบบ', 'Log out'], 'auth.register': ['สมัครสมาชิก', 'Sign up'],
   'auth.toReg': ['ยังไม่มีบัญชี? สมัครสมาชิก', 'No account yet? Sign up'], 'auth.toLogin': ['มีบัญชีแล้ว? เข้าสู่ระบบ', 'Have an account? Log in'],
-  'auth.name': ['ชื่อที่แสดง', 'Display name'], 'auth.email': ['อีเมล', 'Email'], 'auth.pass': ['รหัสผ่าน', 'Password'],
+  'auth.name': ['ชื่อที่แสดง (ไม่บังคับ)', 'Display name (optional)'], 'auth.namePh': ['เว้นว่าง = ใช้ชื่อจากอีเมล', 'Leave empty to use your email name'], 'auth.email': ['อีเมล', 'Email'], 'auth.pass': ['รหัสผ่าน', 'Password'],
   'auth.loggedOut': ['ออกจากระบบแล้ว', 'Logged out'], 'auth.welcome': ['ยินดีต้อนรับ {n}', 'Welcome, {n}'],
   'close': ['ปิด', 'Close'], 'save': ['บันทึก', 'Save'], 'loading': ['กำลังโหลด…', 'Loading…'], 'err': ['เกิดข้อผิดพลาด', 'Something went wrong'],
   // หน้าวาด
@@ -106,7 +106,7 @@ const ERR = {
   'อีเมลหรือรหัสผ่านไม่ถูกต้อง': 'Wrong email or password', 'อีเมลไม่ถูกต้อง': 'Invalid email', 'แก้ได้เฉพาะแคนวาสที่ยังไม่ปิด': 'Only open canvases can be changed', 'เปลี่ยนจานสีได้เฉพาะแคนวาสที่ยังไม่มีใครวาด': 'The palette can only change before anyone paints',
   'แคนวาสวันนี้ปิดแล้ว': "Today's canvas is closed", 'โทเคนไม่ถูกต้องหรือหมดอายุ': 'Your session expired. Please log in again.', 'ไม่พบคำสั่งซื้อ': 'Order not found',
   'ไม่พบบัญชีนี้แล้ว': 'Account not found', 'ไม่พบผู้ใช้': 'User not found', 'ไม่พบไฟล์': 'File not found', 'ไม่มีสิทธิ์ทำรายการนี้': "You don't have permission for this",
-  'เซิร์ฟเวอร์ขัดข้อง ลองใหม่อีกครั้ง': 'Server error. Please try again.', 'เกิดข้อผิดพลาด': 'Something went wrong',
+  'เซิร์ฟเวอร์ขัดข้อง ลองใหม่อีกครั้ง': 'Server error. Please try again.', 'เกิดข้อผิดพลาด': 'Something went wrong', 'ทำรายการถี่เกินไป รอสักครู่แล้วลองใหม่': 'Too many requests. Please wait a moment and try again.', 'ใส่รหัสผิดหลายครั้ง รอ 15 นาทีแล้วลองใหม่': 'Too many wrong passwords. Please wait 15 minutes and try again.',
 };
 
 let lang = 'th';
