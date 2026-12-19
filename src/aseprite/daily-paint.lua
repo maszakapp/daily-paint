@@ -14,6 +14,7 @@
 
 local SERVER = "{{PUBLIC_URL}}"
 local REF_LAYER = "Canvas (reference)"
+local BG_LAYER = "Background (reference)"
 local CANVAS = 256
 
 -- ---------- โค้ดส่วนกลาง (ไม่ใช้ Aseprite API: ทดสอบแยกได้) ----------
@@ -69,6 +70,16 @@ function DP.encodePoints(grid)
     out[k] = string.format('{"point":{"x":%d,"y":%d},"color":%d}', i % CANVAS, i // CANVAS, grid[i])
   end
   return "[\n" .. table.concat(out, ",\n") .. "\n]", #keys
+end
+
+-- สีพื้นหลังของแคนวาส = สีที่สว่างที่สุดในจานสี (สูตรเดียวกับเว็บ) คืนลำดับเริ่มที่ 1
+function DP.bgIndex(palette)
+  local best, bl = 1, -1
+  for i, c in ipairs(palette) do
+    local l = 299 * c[1] + 587 * c[2] + 114 * c[3]
+    if l > bl then bl = l; best = i end
+  end
+  return best
 end
 
 -- อ่านข้อความจากเซิร์ฟเวอร์: บรรทัด date, number, theme, แล้วสีบรรทัดละสี (8–16 สี)
@@ -175,6 +186,25 @@ local function findRef(spr)
   for _, l in ipairs(spr.layers) do if l.name == REF_LAYER then return l end end
 end
 
+-- เลเยอร์พื้นหลังล่างสุด สีเดียวกับพื้นหลังแคนวาสบนเว็บ (ไม่ถูกส่งขึ้นเว็บ)
+local function ensureBackground(spr, info)
+  local bgl
+  for _, l in ipairs(spr.layers) do if l.name == BG_LAYER then bgl = l end end
+  if not bgl then
+    bgl = spr:newLayer()
+    bgl.name = BG_LAYER
+  end
+  bgl.stackIndex = 1
+  local c = info.palette[DP.bgIndex(info.palette)]
+  local img = Image(CANVAS, CANVAS, ColorMode.RGB)
+  img:clear(app.pixelColor.rgba(c[1], c[2], c[3], 255))
+  bgl.isEditable = true
+  local cel = bgl:cel(1)
+  if cel then spr:deleteCel(cel) end
+  spr:newCel(bgl, 1, img, Point(0, 0))
+  bgl.isEditable = false
+end
+
 local function loadReference(spr, server, info)
   local file = tempFile("dailypaint-" .. info.date .. ".png")
   if not fetchFile(server, "/api/canvases/" .. info.date .. "/live.png", file) then return false end
@@ -187,6 +217,7 @@ local function loadReference(spr, server, info)
     ref.stackIndex = 1
     ref.opacity = 140
   end
+  pcall(ensureBackground, spr, info)
   ref.isEditable = true
   local cel = ref:cel(1)
   if cel then spr:deleteCel(cel) end
@@ -224,7 +255,7 @@ local function collectGrid(spr, frame, info, layers)
   local function visit(list, onlyVisible)
     for li = #list, 1, -1 do
       local layer = list[li]
-      if layer.name ~= REF_LAYER and (layer.isVisible or not onlyVisible) then
+      if layer.name ~= REF_LAYER and layer.name ~= BG_LAYER and (layer.isVisible or not onlyVisible) then
         if layer.isGroup then
           visit(layer.layers, true)
         elseif layer.isImage then
@@ -420,7 +451,7 @@ dlg:button {
     local spr = app.sprite or app.activeSprite
     local layer = app.layer or app.activeLayer
     if not spr or not layer then return app.alert("เลือกเลเยอร์ก่อน / Select a layer first") end
-    if layer.name == REF_LAYER then return app.alert("เลเยอร์อ้างอิงส่งไม่ได้ เลือกเลเยอร์ที่คุณวาด / Pick your own layer, not the reference") end
+    if layer.name == REF_LAYER or layer.name == BG_LAYER then return app.alert("เลเยอร์อ้างอิงส่งไม่ได้ เลือกเลเยอร์ที่คุณวาด / Pick your own layer, not the reference") end
     local token = loadToken()
     if not token then return app.alert("กด Connect account ก่อน / Press Connect account first") end
     local info = recall(spr) or getDay()
@@ -511,7 +542,7 @@ dlg:button {
     local spr = app.sprite or app.activeSprite
     local layer = app.layer or app.activeLayer
     if not spr or not layer then return app.alert("เลือกเลเยอร์ก่อน / Select a layer first") end
-    if layer.name == REF_LAYER then return app.alert("เลเยอร์อ้างอิงส่งไม่ได้ เลือกเลเยอร์ที่คุณวาด / Pick your own layer, not the reference") end
+    if layer.name == REF_LAYER or layer.name == BG_LAYER then return app.alert("เลเยอร์อ้างอิงส่งไม่ได้ เลือกเลเยอร์ที่คุณวาด / Pick your own layer, not the reference") end
     local info = recall(spr) or getDay()
     if not info then return end
     local grid, st = collectGrid(spr, app.frame or app.activeFrame or 1, info, { layer })

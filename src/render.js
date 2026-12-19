@@ -3,10 +3,20 @@ import sharp from 'sharp';
 const W = 256;
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 
-// วาดพิกเซลลงภาพ RGB 256x256 (พื้นขาว) แล้วขยายแบบคมชัด (nearest) เป็น PNG
+// สีพื้นหลังของแคนวาส = สีที่สว่างที่สุดในจานสีของวันนั้น (ช่องว่างแสดงสีนี้ ไม่ใช่สีขาว)
+// สูตรเดียวกับ public/app.js และสคริปต์ Aseprite (DP.bgIndex) ถ้าสว่างเท่ากันใช้สีที่มาก่อน
+export function bgIndex(palette) {
+  let best = 0, bl = -1;
+  palette.forEach((h, i) => { const [r, g, b] = hex(h), l = 299 * r + 587 * g + 114 * b; if (l > bl) { bl = l; best = i; } });
+  return best;
+}
+
+// วาดพิกเซลลงภาพ RGB 256x256 บนสีพื้นหลังของวัน แล้วขยายแบบคมชัด (nearest) เป็น PNG
+// พื้นหลังไม่ใช่พิกเซลของใคร จึงไม่นับในส่วนแบ่งรายได้
 export async function renderCanvas(pixels, palette, size = 2048) {
-  const raw = Buffer.alloc(W * W * 3, 255);
-  const rgb = palette.map(hex);
+  const rgb = palette.map(hex), bg = rgb[bgIndex(palette)];
+  const raw = Buffer.alloc(W * W * 3);
+  for (let i = 0; i < W * W; i++) { raw[i * 3] = bg[0]; raw[i * 3 + 1] = bg[1]; raw[i * 3 + 2] = bg[2]; }
   for (const p of pixels) {
     const c = rgb[p.color];
     if (!c) continue;
