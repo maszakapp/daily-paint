@@ -206,3 +206,15 @@ CREATE TABLE IF NOT EXISTS guest_pixels (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (day, x, y)
 );
+
+-- แคนวาสวาดได้หลายวัน: ผู้ดูแลกด "จบแคนวาส" เอง
+-- started_at = เวลาเริ่มวาด (ว่าง = เที่ยงคืนของวันที่ของแคนวาส)
+-- launch_price_satang = ราคาเปิดตัวใน LAUNCH_HOURS ชั่วโมงแรกหลังจบแคนวาส (ว่าง = ไม่มีราคาเปิดตัว)
+ALTER TABLE canvases ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ;
+-- ครั้งแรกที่เพิ่มคอลัมน์นี้: แคนวาสที่ยังเปิดอยู่ใช้ราคาใหม่ (เปิดตัว 99 บาท แล้ว 149 บาท) แทนราคาเดิม 49 บาท
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='canvases' AND column_name='launch_price_satang') THEN
+    ALTER TABLE canvases ADD COLUMN launch_price_satang INTEGER;
+    UPDATE canvases SET price_satang=14900, launch_price_satang=9900 WHERE status='open';
+  END IF;
+END $$;

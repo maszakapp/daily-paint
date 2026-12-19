@@ -6,7 +6,7 @@ import { config } from './config.js';
 import { signToken, requireAuth, optionalAuth, requireRole, signDownload, verifyDownload, allowAse, hashAseToken } from './auth.js';
 import crypto from 'node:crypto';
 import { dayKey, dayStartMs, addDays, dayNumber } from './day.js';
-import { ensureCanvas, previewKey, currentDay } from './jobs.js';
+import { ensureCanvas, previewKey, currentDay, finishCanvas } from './jobs.js';
 import { randomPalette } from './random.js';
 import { createPromptPayCharge, createCardCharge, retrieveCharge, verifyWebhookSignature } from './omise.js';
 import { paypalEnabled, createPaypalOrder, syncPaypalOrder, verifyPaypalWebhook, orderForPaypalEvent } from './paypal.js';
@@ -26,7 +26,15 @@ const isDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Nu
 // วันที่ผู้ดูแลแก้ได้ / ระบบสร้างแคนวาสให้ได้: วันนี้กับพรุ่งนี้เท่านั้น
 // ผู้ดูแลแก้ธีม/ราคาได้เฉพาะแคนวาสที่ยังเปิดอยู่ (หรือของวันนี้/พรุ่งนี้ ที่สร้างไว้ล่วงหน้า)
 const isTodayOrTomorrow = d => d === dayKey() || d === addDays(dayKey(), 1);
-const editableDay = async d => isTodayOrTomorrow(d) || (await q(`SELECT 1 FROM canvases WHERE day=$1 AND status='open'`, [d])).rowCount > 0;
+// สร้างแคนวาสตามวันที่ได้เฉพาะโหมดปิดอัตโนมัติแบบเดิม (ปกติสร้างตอนผู้ดูแลกดจบแคนวาส)
+const mayCreate = d => config.autoClose && isTodayOrTomorrow(d);
+const editableDay = async d => mayCreate(d) || (await q(`SELECT 1 FROM canvases WHERE day=$1 AND status='open'`, [d])).rowCount > 0;
+
+// ราคาตอนนี้: ราคาเปิดตัวใน launchHours ชั่วโมงแรกหลังจบแคนวาส แล้วเป็นราคาปกติ
+const launchEndsMs = cv => cv.launch_price_satang && cv.locked_at ? new Date(cv.locked_at).getTime() + config.launchHours * 3600e3 : 0;
+const priceNow = (cv, now = Date.now()) => (now < launchEndsMs(cv) ? cv.launch_price_satang : cv.price_satang);
+const saleOpen = cv => cv && cv.status === 'on_sale' && !(cv.sale_ends_at && new Date(cv.sale_ends_at) < new Date());
+const bkkDate = ms => new Date(ms + 7 * 3600e3).toISOString().slice(0, 10);
 const MAX_PRICE_SATANG = 10_000_000; // 100,000 บาท
 const publicUser = u => ({ id: u.id, email: u.email, display_name: u.display_name, role: u.role, promptpay_id: u.promptpay_id, avatar_ver: u.avatar ? u.avatar_ver : 0,
   has_password: u.password_set !== false, google: !!u.google_sub,
@@ -167,8 +175,14 @@ async function canvasPayload(day, withPixels) {
   if (!cv) return null;
   const out = {
     day: cv.day, number: dayNumber(cv.day), theme: cv.theme, theme_en: cv.theme_en, palette: cv.palette, bg: bgIndex(cv.palette), status: cv.status,
+    // วันที่เริ่มวาด (เวลาไทย) และวันที่จบแคนวาส
+    started_on: bkkDate(cv.started_at ? new Date(cv.started_at).getTime() : dayStartMs(cv.day)),
+    finished_on: cv.locked_at ? bkkDate(new Date(cv.locked_at).getTime()) : null,
     // ไม่มีเวลาปิด: แคนวาสวาดต่อได้หลายวันจนผู้ดูแลกดจบ (ends_at มีเฉพาะเมื่อเปิด AUTO_CLOSE)
-    price_satang: cv.price_satang, ends_at: config.autoClose ? new Date(dayStartMs(addDays(cv.day, 1))).toISOString() : null,
+    ends_at: config.autoClose ? new Date(dayStartMs(addDays(cv.day, 1))).toISOString() : null,
+    // price_satang = ราคาที่จ่ายตอนนี้, regular = ราคาปกติ, launch = ราคาเปิดตัวถึงเวลา launch_ends_at
+    price_satang: priceNow(cv), regular_price_satang: cv.price_satang, launch_price_satang: cv.launch_price_satang, launch_hours: config.launchHours,
+    launch_ends_at: launchEndsMs(cv) > Date.now() ? new Date(launchEndsMs(cv)).toISOString() : null,
     sale_ends_at: cv.sale_ends_at, pixel_count: cv.pixel_count,
     preview_url: cv.preview_key ? `${config.publicUrl}/api/canvases/${cv.day}/preview.png` : null,
     has_replay: (await q(`SELECT EXISTS (SELECT 1 FROM pixel_saves WHERE day=$1) AS e`, [day])).rows[0].e,
@@ -342,7 +356,7 @@ api.get('/aseprite/day', wrap(async (req, res) => {
   if (day < START_DAY) return bad(res, 'วันที่ไม่ถูกต้อง');
   if (day > addDays(dayKey(), 1)) return bad(res, 'ยังไม่ถึงวันนั้น', 404);
   // สร้างแคนวาสให้เฉพาะวันนี้/พรุ่งนี้ วันที่ผ่านไปแล้วอ่านอย่างเดียว
-  if (isTodayOrTomorrow(day)) await ensureCanvas(day);
+  if (mayCreate(day)) await ensureCanvas(day);
   const cv = (await q(`SELECT * FROM canvases WHERE day=$1`, [day])).rows[0];
   if (!cv) return bad(res, 'ไม่มีแคนวาสของวันนั้น', 404);
   res.type('text/plain; charset=utf-8').send([cv.day, dayNumber(cv.day), cv.theme_en ? `${cv.theme} / ${cv.theme_en}` : cv.theme, ...cv.palette].join('\n') + '\n');
@@ -354,7 +368,7 @@ api.get('/aseprite/day', wrap(async (req, res) => {
 api.get('/canvases/:day/palette.:ext', rateLimit({ name: 'palette', max: 60, windowMs: 60e3 }), wrap(async (req, res) => {
   const { day, ext } = req.params;
   if (!isDay(day) || !['hex', 'gpl', 'png'].includes(ext)) return bad(res, 'ไม่พบไฟล์', 404);
-  if (day < START_DAY || day > dayKey()) return bad(res, 'ไม่มีแคนวาสของวันนั้น', 404);
+  if (day < START_DAY || day > (config.autoClose ? dayKey() : await currentDay())) return bad(res, 'ไม่มีแคนวาสของวันนั้น', 404);
   const cv = (await q(`SELECT day, theme, theme_en, palette FROM canvases WHERE day=$1`, [day])).rows[0];
   if (!cv) return bad(res, 'ไม่มีแคนวาสของวันนั้น', 404);
   const n = dayNumber(cv.day), name = `dailypaint-day-${n}`;
@@ -444,11 +458,11 @@ api.post('/canvases/:day/buy', requireAuth, rateLimit({ name: 'buy', max: 10, wi
   const token = method === 'card' && gateway === 'omise' ? String(req.body?.token || '') : null;
   if (token !== null && !/^tokn_[A-Za-z0-9_]+$/.test(token)) return bad(res, 'ข้อมูลบัตรไม่ถูกต้อง');
   const cv = (await q(`SELECT * FROM canvases WHERE day=$1`, [day])).rows[0];
-  if (!cv || cv.status !== 'on_sale' || new Date(cv.sale_ends_at) < new Date()) return bad(res, 'ภาพนี้ไม่ได้เปิดขายแล้ว', 409);
+  if (!saleOpen(cv)) return bad(res, 'ภาพนี้ไม่ได้เปิดขายแล้ว', 409);
   // ราคามาจากฐานข้อมูลเสมอ ไม่รับจากหน้าเว็บ
   const order = (await q(
     `INSERT INTO orders (day, buyer_id, amount_satang, provider, gateway, test_mode) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-    [day, req.user.id, cv.price_satang, method, gateway, !!testMode[gateway]?.()])).rows[0];
+    [day, req.user.id, priceNow(cv), method, gateway, !!testMode[gateway]?.()])).rows[0];
   const failed = async (e, msg = 'สร้างรายการชำระเงินไม่สำเร็จ ลองใหม่อีกครั้ง') => {
     await q(`UPDATE orders SET status='failed' WHERE id=$1`, [order.id]);
     console.error(e?.omise || e?.paypal || e);
@@ -625,21 +639,51 @@ api.patch('/admin/users/:id', ...admin, wrap(async (req, res) => {
   res.json(publicUser(u));
 }));
 
-// ตั้งธีม/ราคา ของวันนี้หรือวันถัดไป (ก่อนปิดแคนวาส)
+// ตรวจราคาจากหน้าผู้ดูแล (บาทเป็นสตางค์) คืน undefined = ไม่ส่งมา, null = ไม่มี (ใช้กับราคาเปิดตัว)
+function readPrice(v, { allowNone = false } = {}) {
+  if (v === undefined) return undefined;
+  if (allowNone && (v === null || v === '' || v === 0)) return null;
+  const n = Math.floor(Number(v));
+  if (!(n >= 2000)) return { error: 'ราคาต่ำสุด 20 บาท' };
+  if (!(n <= MAX_PRICE_SATANG)) return { error: 'ราคาสูงสุด 100,000 บาท' };
+  return n;
+}
+
+// ตั้งธีม/ราคา: ธีมแก้ได้เฉพาะแคนวาสที่ยังเปิดอยู่ ราคาปกติและราคาเปิดตัวแก้ได้ทั้งตอนวาดและตอนขาย
 api.patch('/admin/canvases/:day', ...admin, wrap(async (req, res) => {
   const day = req.params.day;
-  if (!isDay(day) || !(await editableDay(day))) return bad(res, 'แก้ได้เฉพาะแคนวาสที่ยังเปิดอยู่');
-  await ensureCanvas(day);
+  if (!isDay(day)) return bad(res, 'วันที่ไม่ถูกต้อง');
+  if (mayCreate(day)) await ensureCanvas(day);
+  const cur = (await q(`SELECT status FROM canvases WHERE day=$1`, [day])).rows[0];
+  if (!cur) return bad(res, 'ไม่มีแคนวาสของวันนั้น', 404);
   const theme = req.body?.theme ? String(req.body.theme).trim().slice(0, 60) : null;
   const themeEn = typeof req.body?.theme_en === 'string' ? req.body.theme_en.trim().slice(0, 60) : null;
-  const price = req.body?.price_satang != null ? Math.floor(Number(req.body.price_satang)) : null;
-  if (price != null && !(price >= 2000)) return bad(res, 'ราคาต่ำสุด 20 บาท');
-  if (price != null && !(price <= MAX_PRICE_SATANG)) return bad(res, 'ราคาสูงสุด 100,000 บาท');
+  if ((theme || themeEn !== null) && cur.status !== 'open') return bad(res, 'แก้ธีมได้เฉพาะแคนวาสที่ยังเปิดอยู่', 409);
+  const price = readPrice(req.body?.price_satang ?? undefined);
+  const launch = readPrice(req.body?.launch_price_satang, { allowNone: true });
+  for (const p of [price, launch]) if (p && p.error) return bad(res, p.error);
   const cv = (await q(
-    `UPDATE canvases SET theme=COALESCE($2,theme), price_satang=COALESCE($3,price_satang), theme_en=COALESCE($4,theme_en), rev=rev+1 WHERE day=$1 AND status='open' RETURNING day, theme, theme_en, price_satang`,
-    [day, theme, price, themeEn === null ? null : (themeEn || null)])).rows[0];
-  if (!cv) return bad(res, 'แก้ได้เฉพาะแคนวาสที่ยังไม่ปิด', 409);
-  res.json(cv);
+    `UPDATE canvases SET theme=COALESCE($2,theme), price_satang=COALESCE($3,price_satang), theme_en=COALESCE($4,theme_en),
+        launch_price_satang = CASE WHEN $6 THEN $5 ELSE launch_price_satang END, rev=rev+1
+      WHERE day=$1 AND status<>'closed' RETURNING day`,
+    [day, theme, price ?? null, themeEn === null ? null : (themeEn || null), launch ?? null, launch !== undefined])).rows[0];
+  if (!cv) return bad(res, 'แคนวาสนี้ปิดการขายไปแล้ว', 409);
+  res.json(await canvasPayload(day, false));
+}));
+
+// จบแคนวาสที่กำลังวาด: ล็อก เปิดขาย แล้วเริ่มแผ่นถัดไปด้วยธีมที่ผู้ดูแลใส่และจานสีสุ่มใหม่
+api.post('/admin/canvases/:day/finish', ...admin, wrap(async (req, res) => {
+  const day = req.params.day;
+  if (!isDay(day)) return bad(res, 'วันที่ไม่ถูกต้อง');
+  const theme = String(req.body?.theme || '').trim().slice(0, 60);
+  if (!theme) return bad(res, 'ใส่ธีมของแคนวาสถัดไปก่อน');
+  const themeEn = String(req.body?.theme_en || '').trim().slice(0, 60);
+  const price = readPrice(req.body?.price_satang ?? undefined);
+  const launch = readPrice(req.body?.launch_price_satang, { allowNone: true });
+  for (const p of [price, launch]) if (p && p.error) return bad(res, p.error);
+  const r = await finishCanvas(day, { theme, theme_en: themeEn, price_satang: price, launch_price_satang: launch });
+  if (r.error) return bad(res, r.error, r.status);
+  res.json({ finished: await canvasPayload(r.finished, false), next: await canvasPayload(r.next, false) });
 }));
 
 // ล้างเลเยอร์ของแขก ทั้งหมด หรือเฉพาะคนเดียว (?user=รหัส)
@@ -655,7 +699,7 @@ api.delete('/admin/canvases/:day/guest', ...admin, wrap(async (req, res) => {
 
 api.get('/admin/canvases/:day', ...admin, wrap(async (req, res) => {
   if (!isDay(req.params.day)) return bad(res, 'วันที่ไม่ถูกต้อง');
-  if (isTodayOrTomorrow(req.params.day)) await ensureCanvas(req.params.day);
+  if (mayCreate(req.params.day)) await ensureCanvas(req.params.day);
   const cv = await canvasPayload(req.params.day, false);
   if (!cv) return bad(res, 'ไม่มีแคนวาสของวันนั้น', 404);
   res.json(cv);

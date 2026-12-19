@@ -95,7 +95,7 @@ test('เล่นย้อนการวาด', { skip: !DB && 'ไม่ม�
       const before = (await pool.query('SELECT COUNT(*)::int AS n FROM pixel_saves')).rows[0].n;
       const pal = (await call('/api/canvas/today')).data.palette.length;
       const r = await call('/api/canvas/today/pixels', { method: 'POST', token: a.token, body: { set: [[0, 20, 1], [1, 20, pal]], day } });
-      assert.equal(r.status, 409); // สีเกินจานสีของวันนี้
+      assert.equal(r.status, pal < 16 ? 409 : 400); // สีเกินจานสี (จานสี 16 สีแล้วเลข 16 ผิดรูปแบบตั้งแต่ต้น)
       assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM pixel_saves')).rows[0].n, before);
     });
 

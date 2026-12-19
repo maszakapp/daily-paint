@@ -133,12 +133,12 @@ body.painter .painter-only,body.admin .painter-only,body.admin .admin-only,body.
 .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:26px}
 .gal .card{padding:12px;display:grid;gap:4px;transition:transform .25s,box-shadow .25s}
 .gal .card:hover{transform:translateY(-6px) rotate(-.6deg);box-shadow:0 26px 50px -24px #0007}
-.gal img{width:100%;aspect-ratio:1;image-rendering:pixelated;display:block;border-radius:12px;background:#fff}
+.gal img,.gal canvas.prot{width:100%;height:auto;aspect-ratio:1;image-rendering:pixelated;display:block;border-radius:12px;background:#fff}
 .gal h4{margin:10px 4px 0;font:700 17px/1.25 Kanit,var(--disp)}
 .gal .meta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:2px 4px 8px}
 .gal .card>.mute,.gal .card>div.mute{margin:0 4px}
 .gal .feature{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;padding:18px;align-items:center}
-.gal .feature img{border-radius:16px}
+.gal .feature img,.gal .feature canvas.prot{border-radius:16px}
 .gal .feature h4{font:900 clamp(28px,4vw,52px)/1 Kanit,var(--disp);margin:0 0 6px}
 .gal .feature .tag{display:inline-block;font:900 12px/1 var(--disp);letter-spacing:.12em;background:var(--acc);color:var(--acc-ink);padding:7px 10px;border-radius:8px;margin-bottom:14px}
 @media(max-width:760px){.gal .feature{grid-template-columns:minmax(0,1fr)}}
@@ -248,3 +248,12 @@ footer.legal-links{padding:28px 16px 36px}
   .rail>*{flex-shrink:0}
 }
 @media(max-width:520px){.rail{gap:2px;padding:6px}.rail button{width:38px;height:38px}.rail .sep{margin:0 2px}}
+/* ปุ่มที่ทำแล้วย้อนไม่ได้ (เช่น จบแคนวาส) */
+button.danger{background:#b3261e;color:#fff;border-color:#b3261e}
+.dayno em{font-style:normal;margin-left:8px}
+/* ภาพในร้านที่ยังไม่ได้ซื้อ: ไม่มีเมนูบันทึกรูปเมื่อกดค้างบนมือถือ เลือกหรือลากไม่ได้ */
+canvas.prot{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;-webkit-tap-highlight-color:transparent;touch-action:pan-y pinch-zoom}
+/* เบลอทันที (ไม่ค่อยๆ เบลอ) ภาพย่อในหน้าสลับแอปจะได้ไม่ทันเห็นภาพชัด */
+/* เบลอเมื่อหน้าเว็บไม่ได้อยู่ข้างหน้าหรือกด PrintScreen และไม่พิมพ์ออกเครื่องพิมพ์ */
+body.shield canvas.prot{filter:blur(18px);opacity:.25}
+@media print{canvas.prot{visibility:hidden}}

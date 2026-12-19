@@ -105,7 +105,8 @@ test('จ่ายด้วยบัตรและ PayPal', { skip: !DB && 'ไ
     await call('/api/canvas/today/pixels', { method: 'POST', token: painter.token, body: { set: [[1, 1, 1], [2, 2, 2]], day: dayKey() } });
     const day = dayKey();
     await tick(Date.now() + 864e5);
-    const price = (await pool.query(`SELECT price_satang FROM canvases WHERE day=$1`, [day])).rows[0].price_satang;
+    // ราคาตอนนี้ = ราคาเปิดตัว (ช่วงแรกหลังจบแคนวาส)
+    const price = (await pool.query(`SELECT COALESCE(launch_price_satang, price_satang) AS p FROM canvases WHERE day=$1`, [day])).rows[0].p;
 
     await t.test('บอกหน้าเว็บว่าเปิดช่องทางไหนบ้าง และปิดเมื่อไม่ได้ตั้งค่า', async () => {
       const c = (await call('/api/payments/config')).data;

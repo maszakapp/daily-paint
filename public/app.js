@@ -4,6 +4,8 @@ const $ = id => document.getElementById(id);
 const W = 256;
 const t = (k, v) => I18N.t(k, v);
 const L = () => I18N.locale();
+// วันที่แบบสั้น เช่น 19 ธ.ค. (วันที่ YYYY-MM-DD ตามเวลาไทยจากเซิร์ฟเวอร์)
+const fmtDay = d => new Date(d + 'T00:00:00Z').toLocaleDateString(L(), { day: 'numeric', month: 'short', timeZone: 'UTC' });
 // ---- รูปโปรไฟล์: รูปที่อัปโหลด หรือรูปพิกเซลอัตโนมัติจากรหัสผู้ใช้ ----
 const avCache = new Map();
 function identicon(id) {
@@ -132,6 +134,7 @@ async function loadCanvas() {
     $('guestN').textContent = guest.size ? guest.size.toLocaleString() : '';
     if (firstDay) { if (canvas && pending.size) toast(t('paint.dayChanged'), true); pending = new Map(); undoS = []; redoS = []; sel = null; renderPal(); }
     $('dayNo').textContent = 'DAY ' + d.number;
+    $('startedOn').textContent = d.started_on ? t('paint.started', fmtDay(d.started_on)) : '';
     applyDayColors(d.palette);
     $('themeH').removeAttribute('data-i18n'); $('themeH').textContent = themeOf(d);
     $('replayToday').hidden = !d.has_replay;
@@ -759,24 +762,75 @@ async function showShop() {
       const feat = onSale && !featured; if (feat) featured = true;
       const who = (c.contributors || []).map(x => esc(x.display_name)).join(', ');
       const avs = (c.contributors || []).map(x => `<img class="av" alt="" src="${esc(avatarURL(x.id, x.avatar_ver))}">`).join('');
-      if (feat) return `<div class="card feature"><img src="${esc(c.preview_url || '')}" alt="DAY ${c.number}">
+      if (feat) return `<div class="card feature">${protImg(c)}
         <div><span class="tag">DAY ${c.number} · ${esc(t('shop.onSale'))}</span><h4>${esc(themeOf(c))}</h4>
         <div class="meta mute" style="margin:0 0 6px"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
         <div class="who mute" style="margin:0 0 18px">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
-        <button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button><div class="mute" style="margin-top:10px" data-end="${esc(c.sale_ends_at)}"></div>${replayBtn(c)}<div class="palx lbl">${palLinks(c.day)}</div></div></div>`;
-      return `<div class="card"><img src="${esc(c.preview_url || '')}" alt="DAY ${c.number}" loading="lazy">
+        <button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button>${launchTag(c, 'margin-top:10px')}${replayBtn(c)}<div class="palx lbl">${palLinks(c.day)}</div></div></div>`;
+      return `<div class="card">${protImg(c)}
         <h4>DAY ${c.number} · ${esc(themeOf(c))}</h4>
         <div class="meta mute"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
         <div class="who mute">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
         ${replayBtn(c)}
         <div class="palx lbl">${palLinks(c.day)}</div>
-        ${onSale ? `<button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button><div class="mute" data-end="${esc(c.sale_ends_at)}"></div>` : '<div class="mute">' + t('shop.closed') + '</div>'}</div>`;
+        ${onSale ? `<button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button>${launchTag(c)}` : '<div class="mute">' + t('shop.closed') + '</div>'}</div>`;
     }).join('');
+    drawProtected(L);
   } catch (e) { L.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+}
+
+// ===== กันเซฟภาพในร้าน (ทำได้แค่ทำให้ยากขึ้น เบราว์เซอร์กันการแคปหน้าจอไม่ได้จริง) =====
+// ภาพที่ยังไม่ได้ซื้อแสดงบน <canvas> ไม่ใช่ <img> จึงไม่มีเมนู "บันทึกรูปภาพ" ให้กด
+// ภาพนี้เป็นภาพตัวอย่าง 512 พิกเซลที่มีลายน้ำอยู่แล้ว ไฟล์ 2048 ได้เฉพาะคนที่ซื้อ
+// ที่อยู่ภาพไม่อยู่ในหน้าเว็บ (เก็บแค่รหัสแคนวาส แล้วโหลดผ่านสคริปต์)
+function protImg(c) {
+  return `<canvas class="prot" width="512" height="512" role="img" aria-label="DAY ${Number(c.number)} · ${esc(themeOf(c))}" ${c.preview_url ? `data-day="${esc(c.day)}"` : ''}></canvas>`;
+}
+const protIO = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) { protIO.unobserve(e.target); paintProt(e.target); }
+}), { rootMargin: '200px' }) : null;
+function drawProtected(root) {
+  root.querySelectorAll('canvas.prot[data-day]').forEach(el => (protIO ? protIO.observe(el) : paintProt(el)));
+}
+async function paintProt(el) {
+  const day = el.dataset.day; if (!day) return;
+  try {
+    const blob = await (await fetch(`/api/canvases/${encodeURIComponent(day)}/preview.png`)).blob();
+    const bmp = await createImageBitmap(blob);
+    const g = el.getContext('2d'); g.imageSmoothingEnabled = false;
+    g.drawImage(bmp, 0, 0, el.width, el.height);
+    el.removeAttribute('data-day');
+  } catch { /* โหลดไม่ได้ก็เว้นว่างไว้ */ }
+}
+// คลิกขวา ลากภาพ เลือกข้อความ และกดค้างบนมือถือ (Android เปิดเมนูผ่าน contextmenu, iOS ปิดด้วย CSS)
+for (const ev of ['contextmenu', 'dragstart', 'selectstart']) document.addEventListener(ev, e => { if (e.target.closest?.('.prot')) e.preventDefault(); });
+// กดค้างนานบนภาพ (iOS ที่ยังขึ้นแว่นขยาย/เมนู): ยกเลิกการกดค้างเมื่อเกิน 400 มิลลิวินาที แต่ยังเลื่อนหน้าได้
+let lpT;
+document.addEventListener('touchstart', e => { if (e.target.closest?.('.prot')) { clearTimeout(lpT); lpT = setTimeout(() => shield(true, 800), 400); } }, { passive: true });
+for (const ev of ['touchend', 'touchmove', 'touchcancel']) document.addEventListener(ev, () => clearTimeout(lpT), { passive: true });
+// เบลอภาพเมื่อหน้าเว็บไม่ได้อยู่ข้างหน้า (สลับแอป, เปิดเครื่องมือแคปบางตัว) หรือกดปุ่ม PrintScreen
+let shieldT;
+const shield = (on, ms) => { clearTimeout(shieldT); document.body.classList.toggle('shield', on); if (on && ms) shieldT = setTimeout(() => shield(false), ms); };
+addEventListener('blur', () => shield(true));
+addEventListener('focus', () => shield(false));
+// สลับแอปบนมือถือ: เบลอก่อนเบราว์เซอร์ถ่ายภาพหน้าจอย่อสำหรับหน้าสลับแอป
+document.addEventListener('visibilitychange', () => shield(document.hidden));
+addEventListener('pagehide', () => shield(true));
+addEventListener('pageshow', () => shield(document.hidden));
+addEventListener('keyup', e => { if (e.key === 'PrintScreen') shield(true, 1500); });
+addEventListener('keydown', e => { if (e.key === 'PrintScreen') shield(true, 1500); });
+
+// ราคาเปิดตัว: นับถอยหลังจนเป็นราคาปกติ (ขายต่อไปเรื่อยๆ ไม่มีเวลาปิดขาย)
+function launchTag(c, style = '') {
+  if (c.launch_ends_at) return `<div class="mute" style="${style}" data-end="${esc(c.launch_ends_at)}" data-reg="${Number(c.regular_price_satang)}"></div>`;
+  if (c.sale_ends_at) return `<div class="mute" style="${style}" data-end="${esc(c.sale_ends_at)}"></div>`;
+  return '';
 }
 setInterval(() => document.querySelectorAll('[data-end]').forEach(el => {
   const s = Math.max(0, Math.floor((Date.parse(el.dataset.end) - Date.now()) / 1000));
-  el.textContent = t('shop.endsIn', [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':'));
+  const hms = [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
+  if (s === 0 && el.dataset.reg && !el.dataset.done) { el.dataset.done = 1; if ($('v-shop').classList.contains('on')) showShop(); return; }
+  el.textContent = el.dataset.reg ? t('shop.launch', { t: hms, n: baht(+el.dataset.reg) }) : t('shop.endsIn', hms);
 }), 1000);
 let poll;
 // ---- ซื้อภาพ: เลือกช่องทางจ่าย (PromptPay / บัตร / PayPal) ----
@@ -973,8 +1027,10 @@ async function showAdmin() {
     $('sum').innerHTML = `<div><b>${s.sold}</b><span class="mute">${t('adm.sold')}</span></div><div><b>${baht(s.gross)}</b><span class="mute">${t('adm.gross')}</span></div><div><b>${baht(s.net)}</b><span class="mute">${t('adm.net')}</span></div><div><b>${baht(s.platform)}</b><span class="mute">${t('adm.platform')}</span></div>`;
     $('users').innerHTML = users.map(u => `<li><span class="u"><img class="av" alt="" src="${esc(avatarURL(u.id, u.avatar_ver))}"><span>${esc(u.display_name)}<br><span class="mute">${esc(u.email)}</span></span></span><select data-u="${u.id}">${Object.entries(roleTx()).map(([k, v]) => `<option value="${k}" ${k === u.role ? 'selected' : ''}>${v}</option>`).join('')}</select></li>`).join('');
     $('pays').innerHTML = pays.length ? pays.map(p => `<li><span>${esc(p.display_name)} · PromptPay ${esc(p.promptpay_id)}<br><span class="mute">${new Date(p.created_at).toLocaleString(L())} · ${stTx(p.status)}</span></span><b>${baht(p.amount_satang)}</b>${p.status === 'requested' ? `<span><button data-p="${p.id}" data-a="paid">${t('adm.paidBtn')}</button> <button data-p="${p.id}" data-a="rejected">${t('adm.reject')}</button></span>` : ''}</li>`).join('') : '<li class="mute">' + t('adm.noReq') + '</li>';
-    const tm = new Date(Date.parse(today.day) + 864e5).toISOString().slice(0, 10);
-    $('thDay').innerHTML = `<option value="${today.day}">${t('adm.today', today.day)}</option><option value="${tm}">${t('adm.tomorrow', tm)}</option>`;
+    // แคนวาสที่กำลังวาด (แก้ธีมและราคาได้) และภาพที่ขายอยู่ (แก้ราคาได้)
+    const sale = (await api('/canvases')).filter(c => c.status === 'on_sale');
+    $('thDay').innerHTML = `<option value="${today.day}">${t('adm.cur', today.number)}</option>` +
+      sale.map(c => `<option value="${esc(c.day)}">${t('adm.sale', c.number)}</option>`).join('');
     fillThemeForm(today);
     // เลเยอร์แขกของวันนี้: จำนวนจุดของแต่ละคน และปุ่มล้าง
     const gc = new Map();
@@ -983,6 +1039,8 @@ async function showAdmin() {
       ? [...gc].sort((a, b) => b[1] - a[1]).map(([u, n]) => `<li><span>${esc(today.painters?.[u] || '#' + u)}</span><b>${n.toLocaleString()}</b><button data-gu="${u}">${t('guest.clearOne')}</button></li>`).join('')
       : '<li class="mute">' + t('guest.empty') + '</li>';
     $('admGuestAll').dataset.day = today.day;
+    admCur = today;
+    $('finHint').textContent = t('adm.finishHint', today.number);
   } catch (e) { toast(e.message, true); }
 }
 async function clearGuest(user) {
@@ -995,13 +1053,38 @@ $('admGuestAll').onclick = () => clearGuest(null);
 $('admGuest').onclick = e => { const b = e.target.closest('[data-gu]'); if (b) clearGuest(b.dataset.gu); };
 $('users').onchange = async e => { const s = e.target.closest('[data-u]'); if (!s) return; try { await api('/admin/users/' + s.dataset.u, { method: 'PATCH', body: { role: s.value } }); toast(t('adm.roleOk')); } catch (er) { toast(er.message, true); } };
 $('pays').onclick = async e => { const b = e.target.closest('[data-p]'); if (!b) return; try { await api(`/admin/payouts/${b.dataset.p}/${b.dataset.a}`, { method: 'POST' }); toast(t('adm.updated')); showAdmin(); } catch (er) { toast(er.message, true); } };
+let admCur = null;
 function fillThemeForm(c) {
-  $('thIn').value = c.theme; $('thEnIn').value = c.theme_en || ''; $('prIn').value = c.price_satang / 100;
+  $('thIn').value = c.theme; $('thEnIn').value = c.theme_en || ''; $('prIn').value = c.regular_price_satang / 100;
+  $('lpIn').value = c.launch_price_satang ? c.launch_price_satang / 100 : '';
+  $('lpHint').textContent = t('adm.launchHint', c.launch_hours);
+  // ภาพที่ขายอยู่แก้ได้แค่ราคา
+  const open = c.status === 'open';
+  $('thIn').disabled = $('thEnIn').disabled = $('reroll').disabled = !open;
   $('admPal').innerHTML = c.palette.map(h => `<span style="aspect-ratio:1;background:${esc(h)};border:2px solid var(--line)"></span>`).join('');
 }
 $('thDay').onchange = async () => { try { fillThemeForm(await api('/admin/canvases/' + $('thDay').value)); } catch (er) { toast(er.message, true); } };
 $('reroll').onclick = async () => { try { fillThemeForm(await api('/admin/canvases/' + $('thDay').value + '/reroll', { method: 'POST' })); toast(t('adm.rerollOk')); } catch (er) { toast(er.message, true); } };
-$('thF').onsubmit = async e => { e.preventDefault(); try { await api('/admin/canvases/' + $('thDay').value, { method: 'PATCH', body: { theme: $('thIn').value, theme_en: $('thEnIn').value, price_satang: Math.round(+$('prIn').value * 100) } }); toast(t('adm.themeOk')); } catch (er) { toast(er.message, true); } };
+const lpVal = () => ($('lpIn').value.trim() ? Math.round(+$('lpIn').value * 100) : null);
+$('thF').onsubmit = async e => {
+  e.preventDefault();
+  const body = { price_satang: Math.round(+$('prIn').value * 100), launch_price_satang: lpVal() };
+  if (!$('thIn').disabled) Object.assign(body, { theme: $('thIn').value, theme_en: $('thEnIn').value });
+  try { fillThemeForm(await api('/admin/canvases/' + $('thDay').value, { method: 'PATCH', body })); toast(t('adm.themeOk')); } catch (er) { toast(er.message, true); }
+};
+// จบแคนวาส: ใช้ราคาในฟอร์มด้านบนเป็นราคาของภาพที่จบ (ถ้าเลือกแคนวาสที่กำลังวาดอยู่)
+$('finF').onsubmit = async e => {
+  e.preventDefault();
+  if (!admCur || !confirm(t('adm.finishConfirm', admCur.number))) return;
+  const body = { theme: $('nxIn').value, theme_en: $('nxEnIn').value };
+  if ($('thDay').value === admCur.day) Object.assign(body, { price_satang: Math.round(+$('prIn').value * 100), launch_price_satang: lpVal() });
+  try {
+    const r = await api(`/admin/canvases/${admCur.day}/finish`, { method: 'POST', body });
+    toast(t('adm.finishOk', { a: r.finished.number, b: r.next.number }));
+    $('nxIn').value = $('nxEnIn').value = '';
+    showAdmin();
+  } catch (er) { toast(er.message, true); }
+};
 
 // สลับภาษา
 document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => I18N.set(b.dataset.lang));

@@ -24,14 +24,15 @@ export async function ensureCanvas(day) {
   const recent = (await q(`SELECT theme FROM canvases WHERE day >= $1::date - 14 ORDER BY day DESC`, [day])).rows.map(r => r.theme);
   const { theme, theme_en } = randomTheme(recent);
   await q(
-    `INSERT INTO canvases (day, theme, theme_en, palette, price_satang) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (day) DO NOTHING`,
-    [day, theme, theme_en, randomPalette(), config.priceSatang],
+    `INSERT INTO canvases (day, theme, theme_en, palette, price_satang, launch_price_satang) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (day) DO NOTHING`,
+    [day, theme, theme_en, randomPalette(), config.priceSatang, config.launchPriceSatang || null],
   );
 }
 
-// ถ่ายภาพแคนวาสของวันที่หมดเวลาแล้ว: ล็อก, สร้างไฟล์ภาพ, บันทึกสัดส่วนผลงาน, เปิดขาย
-export async function snapshotDay(day, now = Date.now()) {
-  if (day >= dayKey(now)) throw new Error(`ยังไม่หมดวัน ${day}`);
+// ล็อกแคนวาส, สร้างไฟล์ภาพ, บันทึกสัดส่วนผลงาน, เปิดขาย
+// force = ผู้ดูแลกดจบแคนวาสเอง (ไม่ต้องรอหมดวัน)
+export async function snapshotDay(day, now = Date.now(), { force = false } = {}) {
+  if (!force && day >= dayKey(now)) throw new Error(`ยังไม่หมดวัน ${day}`);
   // ล็อกก่อนเพื่อไม่ให้ใครวาดเพิ่มระหว่างสร้างภาพ
   const locked = await tx(async c => {
     const { rows } = await c.query(`SELECT * FROM canvases WHERE day=$1 FOR UPDATE`, [day]);
@@ -42,12 +43,13 @@ export async function snapshotDay(day, now = Date.now()) {
     for (const p of px) counts.set(p.painter_id, (counts.get(p.painter_id) || 0) + 1);
     for (const [pid, n] of counts)
       await c.query(`INSERT INTO contributions (day,painter_id,pixel_count) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, [day, pid, n]);
-    const saleEnds = new Date(now + config.saleHours * 3600e3);
+    // ขายต่อไปเรื่อยๆ (ไม่มีเวลาปิดขาย) ยกเว้นโหมดปิดอัตโนมัติแบบเดิม
+    const saleEnds = config.autoClose ? new Date(now + config.saleHours * 3600e3) : null;
     // ไม่มีใครวาดเลย → ปิดทันที ไม่เปิดขาย
     const status = px.length ? 'on_sale' : 'closed';
     await c.query(
-      `UPDATE canvases SET status=$2, locked_at=now(), sale_ends_at=$3, pixel_count=$4 WHERE day=$1`,
-      [day, status, saleEnds, px.length],
+      `UPDATE canvases SET status=$2, locked_at=$5, sale_ends_at=$3, pixel_count=$4 WHERE day=$1`,
+      [day, status, saleEnds, px.length, new Date(now)],
     );
     return { cv, px };
   });
@@ -58,7 +60,7 @@ export async function snapshotDay(day, now = Date.now()) {
   const imageKey = await storage.put(`canvases/${day}/full.png`, full);
   const pKey = await storage.put(previewKey(day), preview);
   await q(`UPDATE canvases SET image_key=$2, preview_key=$3 WHERE day=$1`, [day, imageKey, pKey]);
-  // วันปิดแล้ว: ย่อประวัติเล่นย้อน และลบเลเยอร์แขก (ไม่ใช่ส่วนของภาพที่ขาย แสดงแค่ระหว่างวัน)
+  // จบแคนวาสแล้ว (ผู้ดูแลกดจบ หรือปิดวันในโหมด AUTO_CLOSE): ย่อประวัติเล่นย้อน และลบเลเยอร์แขก (ไม่ใช่ส่วนของภาพที่ขาย)
   await tx(c => compactDayHistory(c, day)).catch(e => console.error('[jobs] compact replay', e));
   await q(`DELETE FROM guest_pixels WHERE day=$1`, [day]).catch(e => console.error('[jobs] guest layer', e));
   return true;
@@ -140,13 +142,39 @@ export async function cleanupJunkCanvases() {
 }
 
 // แคนวาสปัจจุบัน = แคนวาสที่ยังเปิดอยู่ที่เก่าที่สุด (วาดต่อได้หลายวัน ไม่ปิดเองตอนเที่ยงคืน)
-// ถ้าไม่มีแคนวาสเปิดอยู่เลย สร้างของวันนี้ให้
+// ถ้าไม่มีแคนวาสเปิดอยู่เลย สร้างแผ่นถัดไปให้
 export async function currentDay(now = Date.now()) {
   const r = (await q(`SELECT MIN(day)::text AS d FROM canvases WHERE status='open' AND day >= $1`, [START_DAY])).rows[0].d;
   if (r) return r;
-  const today = dayKey(now);
-  await ensureCanvas(today);
-  return today;
+  const day = config.autoClose ? dayKey(now) : await nextKey();
+  await ensureCanvas(day);
+  return day;
+}
+
+// แคนวาสแต่ละแผ่นใช้วันที่เรียงกันเป็นรหัส (แผ่นที่ N = START_DAY + N - 1) เลข DAY จึงเรียงต่อกันเสมอ
+async function nextKey() {
+  const m = (await q(`SELECT MAX(day)::text AS d FROM canvases WHERE day >= $1`, [START_DAY])).rows[0].d;
+  return m ? addDays(m, 1) : START_DAY;
+}
+
+// ผู้ดูแลกดจบแคนวาส: เตรียมแผ่นถัดไป (ธีมที่ผู้ดูแลใส่ + จานสีสุ่มใหม่) แล้วล็อกแผ่นนี้และเปิดขาย
+// prices: { price_satang, launch_price_satang } ของแผ่นที่จบ (ไม่ส่ง = ใช้ค่าเดิม, launch null = ไม่มีราคาเปิดตัว)
+export async function finishCanvas(day, { theme, theme_en, price_satang, launch_price_satang } = {}, now = Date.now()) {
+  if (day !== await currentDay(now)) return { error: 'จบได้เฉพาะแคนวาสที่กำลังวาดอยู่', status: 409 };
+  // แผ่นถัดไป: ใช้แผ่นที่สร้างไว้ล่วงหน้าแล้วถ้ามี ไม่งั้นสร้างใหม่
+  let next = (await q(`SELECT MIN(day)::text AS d FROM canvases WHERE status='open' AND day > $1`, [day])).rows[0].d;
+  if (!next) { next = await nextKey(); await ensureCanvas(next); }
+  await q(
+    `UPDATE canvases SET theme=$2, theme_en=$3, started_at=$4, rev=rev+1,
+        palette = CASE WHEN EXISTS (SELECT 1 FROM pixels WHERE day=$1) THEN palette ELSE $5::text[] END
+      WHERE day=$1`,
+    [next, theme, theme_en || null, new Date(now), randomPalette()]);
+  if (price_satang != null || launch_price_satang !== undefined)
+    await q(`UPDATE canvases SET price_satang=COALESCE($2,price_satang),
+               launch_price_satang = CASE WHEN $4 THEN $3 ELSE launch_price_satang END WHERE day=$1`,
+      [day, price_satang ?? null, launch_price_satang ?? null, launch_price_satang !== undefined]);
+  await snapshotDay(day, now, { force: true });
+  return { finished: day, next };
 }
 
 // งานหลักที่รันทุกนาที: ทำทุกอย่างให้ตรงกับเวลาปัจจุบัน

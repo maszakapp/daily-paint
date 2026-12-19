@@ -355,7 +355,7 @@ local function api(method, path, token, bodyFile)
   return DP.parseApi(sh(DP.apiCommand(method, serverUrl() .. path, token, bodyFile)))
 end
 
--- ข้อมูลบัญชี + จำนวนพิกเซลของฉันบนแคนวาสวันนี้ (ไม่มีโควตาแล้ว)
+-- ข้อมูลบัญชี + จำนวนพิกเซลของฉันบนแคนวาสที่กำลังวาด (ไม่มีโควตาแล้ว)
 local function fetchMe(token)
   local code, body = api("GET", "/api/aseprite/me", token)
   if code ~= 200 then return nil, DP.apiError(code, body) end
@@ -366,7 +366,7 @@ end
 
 local function getDay()
   local n = tonumber(dlg.data.day or "")
-  if n and n < 1 then n = nil end  -- ช่องว่าง (0) = วันนี้
+  if n and n < 1 then n = nil end  -- ช่องว่าง (0) = แคนวาสที่กำลังวาด
   local path = "/api/aseprite/day" .. (n and ("?n=" .. math.floor(n)) or "")
   local info = DP.parseDay(fetchText(serverUrl(), path))
   if not info then
@@ -382,11 +382,11 @@ local function accountLabel()
   if not t then return "ยังไม่ได้เชื่อมบัญชี / Not connected" end
   local me = fetchMe(t)
   if not me then return "รหัสเชื่อมใช้ไม่ได้ / Token not valid" end
-  return string.format("%s · %s px วันนี้ / today", me.name, fmt(me.used))
+  return string.format("%s · %s px บนแคนวาสนี้ / on this canvas", me.name, fmt(me.used))
 end
 
 dlg:entry { id = "server", label = "Server", text = SERVER }
-dlg:number { id = "day", label = "DAY (ว่าง = วันนี้)", text = "", decimals = 0 }
+dlg:number { id = "day", label = "DAY (ว่าง = แผ่นปัจจุบัน)", text = "", decimals = 0 }
 dlg:separator { text = "แคนวาส / Canvas" }
 dlg:button {
   text = "1) New canvas + palette",
@@ -401,7 +401,7 @@ dlg:button {
     loadReference(spr, serverUrl(), info)
     app.layer = spr.layers[#spr.layers]
     app.refresh()
-    app.alert { title = "Daily Paint", text = { "DAY " .. tostring(info.number) .. " · " .. (info.theme or ""), "วาดในเลเยอร์ Drawing ด้วย " .. #info.palette .. " สีของวันนี้ แล้วเลือกเลเยอร์ กด Upload selected layer" } }
+    app.alert { title = "Daily Paint", text = { "DAY " .. tostring(info.number) .. " · " .. (info.theme or ""), "วาดในเลเยอร์ Drawing ด้วย " .. #info.palette .. " สีของแคนวาสนี้ แล้วเลือกเลเยอร์ กด Upload selected layer" } }
   end
 }
 dlg:newrow()
@@ -476,7 +476,7 @@ dlg:button {
     if not me then return app.alert { title = "Daily Paint", text = { "เชื่อมบัญชีไม่ได้ / Account error", err or "" } } end
     if me.role ~= "painter" and me.role ~= "admin" then return app.alert("บัญชีนี้ยังไม่ใช่นักวาด / This account is not a painter yet") end
     if info.date ~= me.date then
-      return app.alert { title = "Daily Paint", text = { "ไฟล์นี้ใช้จานสีของ " .. info.date .. " แต่แคนวาสวันนี้คือ " .. me.date, "กด Palette → current sprite (DAY ว่าง) แล้วลองใหม่" } }
+      return app.alert { title = "Daily Paint", text = { "ไฟล์นี้ใช้จานสีของแคนวาสอื่น (" .. info.date .. ") แต่แคนวาสที่กำลังวาดคือ " .. me.date, "กด Palette → current sprite (DAY ว่าง) แล้วลองใหม่" } }
     end
     local frame = app.frame or app.activeFrame or 1
     local grid, st = collectGrid(spr, frame, info, { layer })
@@ -489,7 +489,7 @@ dlg:button {
     if st.approx > 0 then d:newrow(); d:label { text = "⚠ สีไม่ตรงจานสี (ปรับเป็นสีใกล้สุด) / Off-palette: " .. fmt(st.approx) } end
     if st.outside > 0 then d:newrow(); d:label { text = "⚠ อยู่นอกแคนวาส (ไม่ส่ง) / Outside canvas: " .. fmt(st.outside) } end
     if overlap and overlap > 0 then d:newrow(); d:label { text = "ทับพิกเซลที่มีอยู่แล้ว / Over existing pixels: " .. fmt(overlap) } end
-    d:newrow(); d:label { text = string.format("พิกเซลของคุณบนแคนวาสวันนี้ / Your pixels today: %s", fmt(me.used)) }
+    d:newrow(); d:label { text = string.format("พิกเซลของคุณบนแคนวาสนี้ / Your pixels on this canvas: %s", fmt(me.used)) }
     d:button { id = "ok", text = "Upload", focus = true }
     d:button { id = "copy", text = "Copy code instead" }
     d:button { id = "cancel", text = "Cancel" }
@@ -528,7 +528,7 @@ dlg:button {
     loadReference(spr, serverUrl(), info)
     app.refresh()
     dlg:modify { id = "acct", text = accountLabel() }
-    app.alert { title = "Daily Paint", text = { "ส่งขึ้นเว็บแล้ว " .. fmt(sent) .. " พิกเซล ✓", string.format("พิกเซลของคุณบนแคนวาสวันนี้ / Your pixels today: %s", fmt(used)) } }
+    app.alert { title = "Daily Paint", text = { "ส่งขึ้นเว็บแล้ว " .. fmt(sent) .. " พิกเซล ✓", string.format("พิกเซลของคุณบนแคนวาสนี้ / Your pixels on this canvas: %s", fmt(used)) } }
   end
 }
 dlg:newrow()
