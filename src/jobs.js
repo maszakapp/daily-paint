@@ -2,11 +2,16 @@
 // ทุกงานรันซ้ำได้ปลอดภัย (ถ้าทำไปแล้วจะไม่ทำซ้ำ) และรันย้อนหลังได้ถ้าเซิร์ฟเวอร์ดับตอนเที่ยงคืน
 import cron from 'node-cron';
 import { q, tx } from './db.js';
-import { config } from './config.js';
+import { config, START_DAY } from './config.js';
 import { dayKey, addDays } from './day.js';
 import { randomPalette, randomTheme } from './random.js';
-import { renderCanvas } from './render.js';
+import { renderCanvas, renderPreview } from './render.js';
+import { retrieveCharge } from './omise.js';
+import { applyCharge } from './payments.js';
 import * as storage from './storage.js';
+
+// ชื่อไฟล์ภาพตัวอย่างแบบมีลายน้ำ (ไฟล์ preview.png แบบเก่าไม่มีลายน้ำ จะถูกสร้างใหม่)
+export const previewKey = day => `canvases/${day}/preview-wm.png`;
 
 // สร้างแคนวาสของวันนั้นถ้ายังไม่มี: สุ่มธีม (ไม่ซ้ำ 14 วันล่าสุด) และสุ่มจานสี
 // สร้างล่วงหน้า 1 วัน ผู้ดูแลจึงเห็นและแก้ธีม/จานสีของพรุ่งนี้ได้
@@ -46,10 +51,10 @@ export async function snapshotDay(day, now = Date.now()) {
   if (!locked) return false;
   const { cv, px } = locked;
   const full = await renderCanvas(px, cv.palette, 2048);
-  const preview = await renderCanvas(px, cv.palette, 512);
+  const preview = await renderPreview(px, cv.palette, 512);
   const imageKey = await storage.put(`canvases/${day}/full.png`, full);
-  const previewKey = await storage.put(`canvases/${day}/preview.png`, preview);
-  await q(`UPDATE canvases SET image_key=$2, preview_key=$3 WHERE day=$1`, [day, imageKey, previewKey]);
+  const pKey = await storage.put(previewKey(day), preview);
+  await q(`UPDATE canvases SET image_key=$2, preview_key=$3 WHERE day=$1`, [day, imageKey, pKey]);
   return true;
 }
 
@@ -60,13 +65,42 @@ async function repairImages() {
     const cv = (await q(`SELECT palette FROM canvases WHERE day=$1`, [day])).rows[0];
     const px = (await q(`SELECT x,y,color FROM pixels WHERE day=$1`, [day])).rows;
     const imageKey = await storage.put(`canvases/${day}/full.png`, await renderCanvas(px, cv.palette, 2048));
-    const previewKey = await storage.put(`canvases/${day}/preview.png`, await renderCanvas(px, cv.palette, 512));
-    await q(`UPDATE canvases SET image_key=$2, preview_key=$3 WHERE day=$1`, [day, imageKey, previewKey]);
+    const pKey = await storage.put(previewKey(day), await renderPreview(px, cv.palette, 512));
+    await q(`UPDATE canvases SET image_key=$2, preview_key=$3 WHERE day=$1`, [day, imageKey, pKey]);
   }
 }
 
 export async function closeSales(now = Date.now()) {
   await q(`UPDATE canvases SET status='closed' WHERE status='on_sale' AND sale_ends_at < $1`, [new Date(now)]);
+}
+
+// เช็กออเดอร์ที่ยังรอจ่ายกับ Omise เป็นระยะ (กันกรณี webhook ไม่มา และผู้ซื้อปิดหน้าเว็บไปแล้ว)
+// - เช็กออเดอร์ละไม่เกิน 1 ครั้งต่อ 2 นาที และไม่เกิน 20 ออเดอร์ต่อรอบ เพื่อไม่ยิง Omise ถี่
+// - ออเดอร์ที่ไม่มีเลข charge (สร้าง charge ไม่สำเร็จ/เซิร์ฟเวอร์ดับ) เกิน 1 ชั่วโมง ถือว่าล้มเหลว
+export async function reconcilePending(now = Date.now()) {
+  const t = new Date(now);
+  await q(`UPDATE orders SET status='failed' WHERE status='pending' AND omise_charge_id IS NULL AND created_at < $1::timestamptz - interval '1 hour'`, [t]);
+  const { rows } = await q(
+    `SELECT id, omise_charge_id FROM orders
+      WHERE status='pending' AND omise_charge_id IS NOT NULL AND created_at < $1::timestamptz - interval '1 minute'
+        AND created_at > $1::timestamptz - interval '7 days'
+        AND (checked_at IS NULL OR checked_at < $1::timestamptz - interval '2 minutes')
+      ORDER BY checked_at NULLS FIRST, created_at LIMIT 20`, [t]);
+  for (const o of rows) {
+    await q(`UPDATE orders SET checked_at=$2 WHERE id=$1`, [o.id, t]);
+    try { await applyCharge(await retrieveCharge(o.omise_charge_id)); } catch (e) { console.error('[reconcile]', o.id, e.omise?.message || e.message); }
+  }
+  return rows.length;
+}
+
+// ลบแคนวาสว่างที่ไม่ควรมี (วันก่อนเปิดเว็บ) ซึ่งเคยถูกสร้างได้จากที่อยู่ /api/aseprite/day
+export async function cleanupJunkCanvases() {
+  const { rowCount } = await q(
+    `DELETE FROM canvases c WHERE c.day < $1 AND c.pixel_count = 0
+        AND NOT EXISTS (SELECT 1 FROM pixels p WHERE p.day=c.day)
+        AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.day=c.day)
+        AND NOT EXISTS (SELECT 1 FROM contributions x WHERE x.day=c.day)`, [START_DAY]);
+  return rowCount;
 }
 
 // งานหลักที่รันทุกนาที: ทำทุกอย่างให้ตรงกับเวลาปัจจุบัน
@@ -78,10 +112,12 @@ export async function tick(now = Date.now()) {
   for (const { day } of rows) await snapshotDay(day, now);
   await repairImages();
   await closeSales(now);
+  await reconcilePending(now);
 }
 
 export function startJobs() {
   let running = false;
+  cleanupJunkCanvases().catch(e => console.error('[jobs]', e));
   const run = async () => {
     if (running) return;
     running = true;

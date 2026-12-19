@@ -54,7 +54,10 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
     const reg = async (email, name) => (await call('/api/auth/register', { method: 'POST', body: { email, password: 'password123', display_name: name } })).data;
     const admin = await reg('admin@x.th', 'แอดมิน');
     const a = await reg('a@x.th', 'เอ'), b = await reg('b@x.th', 'บี'), buyer = await reg('buy@x.th', 'ผู้ซื้อ');
-    assert.equal(admin.user.role, 'admin');
+    // สมัครแล้วไม่มีใครเป็นผู้ดูแล ต้องตั้งผ่านสคริปต์
+    assert.equal(admin.user.role, 'buyer');
+    const { grantAdmin } = await import('../src/admin.js');
+    assert.equal((await grantAdmin('ADMIN@x.th')).role, 'admin');
     assert.equal(a.user.role, 'buyer');
 
     // ผู้ซื้อวาดไม่ได้
@@ -90,7 +93,7 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
     await tick(Date.now() + 864e5);
     const list = (await call('/api/canvases')).data;
     assert.equal(list[0].status, 'on_sale');
-    assert.deepEqual(list[0].contributors.map(c => [c.display_name, c.pixel_count]), [['a', 25], ['b', 20]]);
+    assert.deepEqual(list[0].contributors.map(c => [c.id, c.pixel_count]), [[a.user.id, 25], [b.user.id, 20]]);
     const prev = await call(list[0].preview_url.replace(/^https?:\/\/[^/]+/, ''));
     assert.equal(prev.ct, 'image/png');
 
@@ -136,8 +139,8 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
     // คนอื่นดูออเดอร์ไม่ได้
     assert.equal((await call('/api/orders/' + buy.order_id, { token: a.token })).status, 404);
 
-    // ชื่อมาจากอีเมล; เปลี่ยนได้ครั้งเดียวใน 30 วัน
-    assert.equal(a.user.display_name, 'a');
+    // ชื่อเริ่มต้นสุ่ม (ไม่เปิดเผยอีเมล); เปลี่ยนได้ครั้งเดียวใน 30 วัน
+    assert.match(a.user.display_name, /^artist-\d{5}$/);
     assert.equal((await call('/api/me', { method: 'PATCH', token: a.token, body: { display_name: 'มายด์' } })).data.user.display_name, 'มายด์');
     assert.equal((await call('/api/me', { method: 'PATCH', token: a.token, body: { display_name: 'อีกชื่อ' } })).status, 409);
 
@@ -153,7 +156,7 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
 
     // ถอนเงิน: ต้องตั้ง PromptPay ก่อน, ถอนเกินยอดไม่ได้, ปฏิเสธแล้วยอดคืน
     assert.equal((await call('/api/me/payouts', { method: 'POST', token: a.token, body: { amount_satang: 2000 } })).status, 409);
-    await call('/api/me', { method: 'PATCH', token: a.token, body: { promptpay_id: '081-234-5678' } });
+    await call('/api/me', { method: 'PATCH', token: a.token, body: { promptpay_id: '081-234-5678', password: 'password123' } });
     assert.equal((await call('/api/me/payouts', { method: 'POST', token: a.token, body: { amount_satang: 99999 } })).status, 409);
     const po = (await call('/api/me/payouts', { method: 'POST', token: a.token, body: { amount_satang: 2000 } })).data;
     assert.equal((await call('/api/me/earnings', { token: a.token })).data.balance_satang, 383);

@@ -131,5 +131,32 @@ CREATE TABLE IF NOT EXISTS ase_tokens (
 );
 
 -- จานสีรายวันมี 8–16 สี: ขยายช่วงเลขสีของตารางเดิม
-ALTER TABLE pixels DROP CONSTRAINT IF EXISTS pixels_color_check;
-ALTER TABLE pixels ADD CONSTRAINT pixels_color_check CHECK (color BETWEEN 0 AND 15);
+-- (ทำเฉพาะครั้งแรก ไม่ล็อกและไล่ตรวจตาราง pixels ทุกครั้งที่เปิดเซิร์ฟเวอร์)
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pixels_color_check'
+                  AND pg_get_constraintdef(oid) LIKE '%15%') THEN
+    ALTER TABLE pixels DROP CONSTRAINT IF EXISTS pixels_color_check;
+    ALTER TABLE pixels ADD CONSTRAINT pixels_color_check CHECK (color BETWEEN 0 AND 15);
+  END IF;
+END $$;
+
+-- รุ่นของโทเคนล็อกอิน: เพิ่มเลขเมื่อเปลี่ยนรหัสผ่าน โทเคนเก่าทุกอันจะใช้ไม่ได้ทันที
+ALTER TABLE users ADD COLUMN IF NOT EXISTS token_ver INTEGER NOT NULL DEFAULT 0;
+
+-- เวลาที่เช็กสถานะกับ Omise ล่าสุด (กันยิง Omise ถี่) และยอดที่คืนเงินไปแล้ว
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS checked_at TIMESTAMPTZ;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS refunded_satang INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS orders_pending ON orders(created_at) WHERE status = 'pending';
+ALTER TABLE platform_revenue ADD COLUMN IF NOT EXISTS reversed_satang INTEGER NOT NULL DEFAULT 0;
+
+-- เลขรุ่นของแคนวาส: เพิ่มทุกครั้งที่มีคนวาด ใช้บอกหน้าเว็บว่าไม่มีอะไรเปลี่ยน (ไม่ต้องโหลดทั้งแผ่น)
+ALTER TABLE canvases ADD COLUMN IF NOT EXISTS rev INTEGER NOT NULL DEFAULT 0;
+
+-- ประเภทรายการ 'refund' = หักรายได้คืนเมื่อลูกค้าได้เงินคืน
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ledger_kind_check'
+                  AND pg_get_constraintdef(oid) LIKE '%refund''%') THEN
+    ALTER TABLE ledger DROP CONSTRAINT IF EXISTS ledger_kind_check;
+    ALTER TABLE ledger ADD CONSTRAINT ledger_kind_check CHECK (kind IN ('earning','payout','payout_reversal','refund'));
+  END IF;
+END $$;

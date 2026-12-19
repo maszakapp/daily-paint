@@ -6,47 +6,44 @@ import { config } from './config.js';
 import { signToken, requireAuth, requireRole, signDownload, verifyDownload, allowAse, hashAseToken } from './auth.js';
 import crypto from 'node:crypto';
 import { dayKey, dayStartMs, addDays, dayNumber } from './day.js';
-import { ensureCanvas } from './jobs.js';
+import { ensureCanvas, previewKey } from './jobs.js';
 import { randomPalette } from './random.js';
 import { createPromptPayCharge, retrieveCharge, verifyWebhookSignature } from './omise.js';
 import { applyCharge } from './payments.js';
 import * as storage from './storage.js';
-import { renderLive, renderCanvas } from './render.js';
+import { renderLive, renderCanvas, renderPreview } from './render.js';
 import { rateLimit, loginLocked, loginFailed, loginOk } from './security.js';
 import { START_DAY } from './config.js';
 
 export const api = express.Router();
 const wrap = fn => (req, res, next) => fn(req, res, next).catch(next);
 const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
-const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
+// รูปแบบ YYYY-MM-DD และต้องเป็นวันที่มีจริง (เช่น 2026-02-31 ไม่ผ่าน)
+const isDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && addDays(s, 0) === s;
+// วันที่ผู้ดูแลแก้ได้ / ระบบสร้างแคนวาสให้ได้: วันนี้กับพรุ่งนี้เท่านั้น
+const isTodayOrTomorrow = d => d === dayKey() || d === addDays(dayKey(), 1);
+const MAX_PRICE_SATANG = 10_000_000; // 100,000 บาท
 const publicUser = u => ({ id: u.id, email: u.email, display_name: u.display_name, role: u.role, promptpay_id: u.promptpay_id, avatar_ver: u.avatar ? u.avatar_ver : 0,
   name_next_change: u.name_changed_at ? new Date(new Date(u.name_changed_at).getTime() + NAME_DAYS * 864e5).toISOString() : null });
 const NAME_DAYS = 30;
 
-// ถ้าอีเมลอยู่ใน ADMIN_EMAILS ให้เป็นผู้ดูแลอัตโนมัติ
-async function promoteIfListed(u) {
-  if (u && u.role !== 'admin' && config.adminEmails.includes(u.email.toLowerCase())) {
-    return (await q(`UPDATE users SET role='admin' WHERE id=$1 RETURNING *`, [u.id])).rows[0];
-  }
-  return u;
-}
+// หมายเหตุ: การสมัครไม่ให้สิทธิ์ผู้ดูแลอีกแล้ว (ไม่มีการยืนยันอีเมล ใครก็สมัครด้วยอีเมลใดก็ได้)
+// ตั้งผู้ดูแลด้วย `npm run admin:grant -- อีเมล` จากเครื่องที่เข้าฐานข้อมูลได้ หรือให้ผู้ดูแลเดิมตั้งให้
 
 // ---------- บัญชีผู้ใช้ ----------
 api.post('/auth/register', rateLimit({ name: 'register', max: 10, windowMs: 3600e3 }), wrap(async (req, res) => {
   const { email, password } = req.body || {};
   if (typeof email !== 'string' || !/^\S+@\S+\.\S+$/.test(email)) return bad(res, 'อีเมลไม่ถูกต้อง');
   if (typeof password !== 'string' || password.length < 8) return bad(res, 'รหัสผ่านต้องยาวอย่างน้อย 8 ตัว');
-  const name = email.split('@')[0].trim().slice(0, 40);
+  // ชื่อเริ่มต้นแบบสุ่ม (ไม่เอาส่วนหน้าของอีเมลมาแสดงต่อสาธารณะ) เปลี่ยนเองได้ในหน้าตั้งค่า
+  const name = `artist-${crypto.randomInt(10000, 100000)}`;
   const hash = await bcrypt.hash(password, 10);
-  // คนแรกที่สมัครเป็นผู้ดูแลระบบ
-  const first = (await q(`SELECT COUNT(*)::int AS n FROM users`)).rows[0].n === 0;
   try {
     const { rows } = await q(
-      `INSERT INTO users (email, password_hash, display_name, role) VALUES (lower($1),$2,$3,$4) RETURNING *`,
-      [email, hash, name, first ? 'admin' : 'buyer'],
+      `INSERT INTO users (email, password_hash, display_name, role) VALUES (lower($1),$2,$3,'buyer') RETURNING *`,
+      [email, hash, name],
     );
-    const nu = await promoteIfListed(rows[0]);
-    res.json({ token: signToken(nu), user: publicUser(nu) });
+    res.json({ token: signToken(rows[0]), user: publicUser(rows[0]) });
   } catch (e) {
     if (e.code === '23505') return bad(res, 'อีเมลนี้มีบัญชีแล้ว', 409);
     throw e;
@@ -56,28 +53,33 @@ api.post('/auth/register', rateLimit({ name: 'register', max: 10, windowMs: 3600
 api.post('/auth/login', rateLimit({ name: 'login', max: 20, windowMs: 15 * 60e3 }), wrap(async (req, res) => {
   const { email, password } = req.body || {};
   const key = String(email || '').trim().toLowerCase();
-  // ใส่รหัสผิด 5 ครั้งใน 15 นาที → บัญชีนั้นล็อกชั่วคราว (นับรวมทุก IP)
-  if (loginLocked(key)) return bad(res, 'ใส่รหัสผิดหลายครั้ง รอ 15 นาทีแล้วลองใหม่', 429);
-  let u = (await q(`SELECT * FROM users WHERE email=lower($1)`, [String(email || '')])).rows[0];
+  // ใส่รหัสผิด 5 ครั้งใน 15 นาทีจาก IP เดียว → ล็อกเฉพาะ IP นั้น (คนอื่นจงใจล็อกบัญชีเราไม่ได้)
+  if (loginLocked(key, req.ip)) return bad(res, 'ใส่รหัสผิดหลายครั้ง รอ 15 นาทีแล้วลองใหม่', 429);
+  const u = (await q(`SELECT * FROM users WHERE email=$1`, [key])).rows[0];
   if (!u || !(await bcrypt.compare(String(password || ''), u.password_hash))) {
-    loginFailed(key);
+    loginFailed(key, req.ip);
     return bad(res, 'อีเมลหรือรหัสผ่านไม่ถูกต้อง', 401);
   }
-  loginOk(key);
-  u = await promoteIfListed(u);
+  loginOk(key, req.ip);
   res.json({ token: signToken(u), user: publicUser(u) });
 }));
 
-api.get('/me', allowAse, requireAuth, wrap(async (req, res) => {
-  let u = (await q(`SELECT * FROM users WHERE id=$1`, [req.user.id])).rows[0];
+// รหัสเชื่อม Aseprite ใช้ที่นี่ไม่ได้ และไม่ออกโทเคนใหม่ (สิทธิ์อ่านจากฐานข้อมูลทุกครั้งอยู่แล้ว)
+api.get('/me', requireAuth, wrap(async (req, res) => {
+  const u = (await q(`SELECT * FROM users WHERE id=$1`, [req.user.id])).rows[0];
   if (!u) return bad(res, 'ไม่พบผู้ใช้', 404);
-  u = await promoteIfListed(u);
-  res.json({ user: publicUser(u), token: signToken(u) }); // คืนโทเคนใหม่เผื่อสิทธิ์ถูกเปลี่ยน
+  res.json({ user: publicUser(u) });
 }));
 
-api.patch('/me', requireAuth, wrap(async (req, res) => {
-  const { display_name, promptpay_id } = req.body || {};
+api.patch('/me', requireAuth, rateLimit({ name: 'patchme', max: 20, windowMs: 3600e3, by: 'user' }), wrap(async (req, res) => {
+  const { display_name, promptpay_id, password } = req.body || {};
   let u = (await q(`SELECT * FROM users WHERE id=$1`, [req.user.id])).rows[0];
+  const pp = promptpay_id ? String(promptpay_id).replace(/\D/g, '').slice(0, 15) : null;
+  // เปลี่ยนเลขรับเงินต้องใส่รหัสผ่าน (โทเคนหลุดไปอย่างเดียวเปลี่ยนไม่ได้)
+  if (pp && pp !== u.promptpay_id) {
+    if (!/^(\d{10}|\d{13}|\d{15})$/.test(pp)) return bad(res, 'เลข PromptPay ต้องเป็นเบอร์โทร 10 หลัก หรือเลขบัตร 13 หลัก');
+    if (!(await bcrypt.compare(String(password || ''), u.password_hash))) return bad(res, 'ใส่รหัสผ่านให้ถูกต้องก่อนเปลี่ยนเลข PromptPay', 403);
+  }
   const name = display_name != null ? String(display_name).trim().replace(/\s+/g, ' ').slice(0, 40) : null;
   if (name !== null && name !== u.display_name) {
     if (!name) return bad(res, 'ชื่อห้ามว่าง');
@@ -85,7 +87,7 @@ api.patch('/me', requireAuth, wrap(async (req, res) => {
     if (u.name_changed_at && Date.now() - new Date(u.name_changed_at) < NAME_DAYS * 864e5) return bad(res, 'เปลี่ยนชื่อได้ 30 วันครั้ง', 409);
     u = (await q(`UPDATE users SET display_name=$2, name_changed_at=now() WHERE id=$1 RETURNING *`, [u.id, name])).rows[0];
   }
-  if (promptpay_id) u = (await q(`UPDATE users SET promptpay_id=$2 WHERE id=$1 RETURNING *`, [u.id, String(promptpay_id).replace(/\D/g, '').slice(0, 15)])).rows[0];
+  if (pp && pp !== u.promptpay_id) u = (await q(`UPDATE users SET promptpay_id=$2 WHERE id=$1 RETURNING *`, [u.id, pp])).rows[0];
   res.json({ user: publicUser(u) });
 }));
 
@@ -121,8 +123,9 @@ api.post('/me/password', requireAuth, rateLimit({ name: 'passwd', max: 10, windo
   if (typeof next !== 'string' || next.length < 8) return bad(res, 'รหัสผ่านต้องยาวอย่างน้อย 8 ตัว');
   const u = (await q(`SELECT * FROM users WHERE id=$1`, [req.user.id])).rows[0];
   if (!(await bcrypt.compare(String(current || ''), u.password_hash))) return bad(res, 'รหัสผ่านปัจจุบันไม่ถูกต้อง', 400);
-  await q(`UPDATE users SET password_hash=$2 WHERE id=$1`, [u.id, await bcrypt.hash(next, 10)]);
-  res.json({ ok: true });
+  // เพิ่มรุ่นโทเคน: ทุกเครื่องที่ล็อกอินไว้ต้องล็อกอินใหม่ ส่วนเครื่องนี้ได้โทเคนใหม่กลับไป
+  const nu = (await q(`UPDATE users SET password_hash=$2, token_ver=token_ver+1 WHERE id=$1 RETURNING *`, [u.id, await bcrypt.hash(next, 10)])).rows[0];
+  res.json({ ok: true, token: signToken(nu), user: publicUser(nu) });
 }));
 
 // ---------- รหัสเชื่อม Aseprite ----------
@@ -170,9 +173,14 @@ async function canvasPayload(day, withPixels) {
   return out;
 }
 
-api.get('/canvas/today', wrap(async (req, res) => {
+// หน้าเว็บถามทุก 5 วินาที: ถ้าแคนวาสไม่เปลี่ยน ตอบ 304 โดยไม่โหลดพิกเซลทั้งแผ่น
+api.get('/canvas/today', rateLimit({ name: 'today', max: 600, windowMs: 60e3 }), wrap(async (req, res) => {
   const day = dayKey();
   await ensureCanvas(day);
+  const cv = (await q(`SELECT rev, status FROM canvases WHERE day=$1`, [day])).rows[0];
+  const etag = `"${day}-${cv.rev}-${cv.status}"`;
+  res.set({ ETag: etag, 'Cache-Control': 'no-cache' });
+  if (req.get('If-None-Match') === etag) return res.status(304).end();
   res.json(await canvasPayload(day, true));
 }));
 
@@ -210,6 +218,7 @@ api.post('/canvas/today/pixels', allowAse, requireAuth, requireRole('painter', '
         [day, xs, ys, cs, req.user.id]);
     }
     const used = (await c.query(`SELECT COUNT(*)::int AS n FROM pixels WHERE day=$1 AND painter_id=$2`, [day, req.user.id])).rows[0].n;
+    await c.query(`UPDATE canvases SET rev=rev+1 WHERE day=$1`, [day]);
     if (used > config.dailyPixelLimit) throw Object.assign(new Error('quota'), { quota: used });
     return { used };
   }).catch(e => { if (e.quota) return { error: `เกินโควตา ${config.dailyPixelLimit.toLocaleString()} พิกเซลต่อวัน` }; throw e; });
@@ -219,7 +228,7 @@ api.post('/canvas/today/pixels', allowAse, requireAuth, requireRole('painter', '
 
 // แกลเลอรี/ร้านค้า: ภาพที่ปิดแล้ว
 api.get('/canvases', wrap(async (req, res) => {
-  const { rows } = await q(`SELECT day FROM canvases WHERE status<>'open' ORDER BY day DESC LIMIT 60`);
+  const { rows } = await q(`SELECT day FROM canvases WHERE status<>'open' AND day >= $1 ORDER BY day DESC LIMIT 60`, [START_DAY]);
   const list = [];
   for (const r of rows) {
     const p = await canvasPayload(r.day, false);
@@ -251,17 +260,20 @@ api.get('/aseprite/day', wrap(async (req, res) => {
     if (!isDay(String(req.query.date))) return bad(res, 'วันที่ไม่ถูกต้อง');
     day = String(req.query.date);
   }
+  if (day < START_DAY) return bad(res, 'วันที่ไม่ถูกต้อง');
   if (day > addDays(dayKey(), 1)) return bad(res, 'ยังไม่ถึงวันนั้น', 404);
-  await ensureCanvas(day);
+  // สร้างแคนวาสให้เฉพาะวันนี้/พรุ่งนี้ วันที่ผ่านไปแล้วอ่านอย่างเดียว
+  if (isTodayOrTomorrow(day)) await ensureCanvas(day);
   const cv = (await q(`SELECT * FROM canvases WHERE day=$1`, [day])).rows[0];
+  if (!cv) return bad(res, 'ไม่มีแคนวาสของวันนั้น', 404);
   res.type('text/plain; charset=utf-8').send([cv.day, dayNumber(cv.day), cv.theme_en ? `${cv.theme} / ${cv.theme_en}` : cv.theme, ...cv.palette].join('\n') + '\n');
 }));
 
-// ภาพแคนวาสปัจจุบัน 1:1 พื้นโปร่งใส
-api.get('/canvases/:day/live.png', wrap(async (req, res) => {
+// ภาพแคนวาสที่กำลังวาด 1:1 พื้นโปร่งใส (เฉพาะแคนวาสที่ยังเปิดอยู่ วันที่ปิดแล้วเป็นภาพที่ขาย ต้องซื้อ)
+api.get('/canvases/:day/live.png', rateLimit({ name: 'live', max: 60, windowMs: 60e3 }), wrap(async (req, res) => {
   if (!isDay(req.params.day)) return bad(res, 'วันที่ไม่ถูกต้อง');
-  const cv = (await q(`SELECT palette FROM canvases WHERE day=$1`, [req.params.day])).rows[0];
-  if (!cv) return bad(res, 'ยังไม่มีภาพ', 404);
+  const cv = (await q(`SELECT palette, status FROM canvases WHERE day=$1`, [req.params.day])).rows[0];
+  if (!cv || cv.status !== 'open') return bad(res, 'ยังไม่มีภาพ', 404);
   const px = (await q(`SELECT x,y,color FROM pixels WHERE day=$1`, [req.params.day])).rows;
   res.type('png').set('Cache-Control', 'no-store').send(await renderLive(px, cv.palette));
 }));
@@ -271,10 +283,12 @@ async function canvasImage(day, kind) {
   const cv = (await q(`SELECT palette, image_key, preview_key, status FROM canvases WHERE day=$1`, [day])).rows[0];
   if (!cv || cv.status === 'open') return null;
   const key = kind === 'full' ? cv.image_key : cv.preview_key;
-  if (key) { try { return await storage.get(key); } catch {} }
+  // ภาพตัวอย่างแบบเก่า (ไม่มีลายน้ำ) ให้สร้างใหม่
+  const usable = key && (kind === 'full' || key === previewKey(day));
+  if (usable) { try { return await storage.get(key); } catch {} }
   const px = (await q(`SELECT x,y,color FROM pixels WHERE day=$1`, [day])).rows;
-  const buf = await renderCanvas(px, cv.palette, kind === 'full' ? 2048 : 512);
-  const k = await storage.put(`canvases/${day}/${kind === 'full' ? 'full' : 'preview'}.png`, buf);
+  const buf = kind === 'full' ? await renderCanvas(px, cv.palette, 2048) : await renderPreview(px, cv.palette, 512);
+  const k = await storage.put(kind === 'full' ? `canvases/${day}/full.png` : previewKey(day), buf);
   await q(`UPDATE canvases SET ${kind === 'full' ? 'image_key' : 'preview_key'}=$2 WHERE day=$1`, [day, k]);
   return buf;
 }
@@ -305,10 +319,13 @@ api.post('/canvases/:day/buy', requireAuth, rateLimit({ name: 'buy', max: 10, wi
 }));
 
 // หน้าเว็บถามสถานะเป็นระยะ; ถ้ายังรอจ่าย จะเช็กกับ Omise โดยตรงด้วย (กันกรณี webhook ไม่มา)
-api.get('/orders/:id', requireAuth, wrap(async (req, res) => {
+api.get('/orders/:id', requireAuth, rateLimit({ name: 'order', max: 60, windowMs: 60e3, by: 'user' }), wrap(async (req, res) => {
   let o = (await q(`SELECT * FROM orders WHERE id::text=$1 AND buyer_id=$2`, [req.params.id, req.user.id])).rows[0];
   if (!o) return bad(res, 'ไม่พบคำสั่งซื้อ', 404);
-  if (o.status === 'pending' && o.omise_charge_id && Date.now() - new Date(o.created_at) > 5000) {
+  // เช็กกับ Omise ไม่เกิน 1 ครั้งต่อ 10 วินาทีต่อออเดอร์ (จองช่วงเวลาไว้ก่อน กันคำขอพร้อมกันยิงซ้ำ)
+  const claim = o.status === 'pending' && o.omise_charge_id && Date.now() - new Date(o.created_at) > 5000
+    && (await q(`UPDATE orders SET checked_at=now() WHERE id=$1 AND (checked_at IS NULL OR checked_at < now() - interval '10 seconds') RETURNING id`, [o.id])).rowCount;
+  if (claim) {
     try { o = (await applyCharge(await retrieveCharge(o.omise_charge_id))) || o; } catch (e) { console.error(e.omise || e); }
   }
   res.json({ id: o.id, day: o.day, status: o.status, edition_no: o.edition_no });
@@ -319,7 +336,7 @@ api.get('/me/library', requireAuth, wrap(async (req, res) => {
     `SELECT o.id, o.day, o.edition_no, o.paid_at, c.theme, c.theme_en,
             (SELECT COUNT(*)::int FROM orders o2 WHERE o2.day=o.day AND o2.status='paid') AS edition_total
        FROM orders o JOIN canvases c ON c.day=o.day
-      WHERE o.buyer_id=$1 AND o.status='paid' ORDER BY o.paid_at DESC`, [req.user.id]);
+      WHERE o.buyer_id=$1 AND o.status='paid' AND o.refunded_satang < o.amount_satang ORDER BY o.paid_at DESC`, [req.user.id]);
   res.json(rows.map(r => ({
     ...r, number: dayNumber(r.day),
     preview_url: `${config.publicUrl}/api/canvases/${r.day}/preview.png`,
@@ -331,7 +348,7 @@ api.get('/me/library', requireAuth, wrap(async (req, res) => {
 api.get('/download', wrap(async (req, res) => {
   let oid;
   try { oid = verifyDownload(String(req.query.token || '')); } catch { return bad(res, 'ลิงก์หมดอายุ กลับไปที่คลังภาพแล้วกดดาวน์โหลดใหม่', 401); }
-  const o = (await q(`SELECT * FROM orders WHERE id=$1 AND status='paid'`, [oid])).rows[0];
+  const o = (await q(`SELECT * FROM orders WHERE id::text=$1 AND status='paid' AND refunded_satang < amount_satang`, [String(oid)])).rows[0];
   const buf = o && await canvasImage(o.day, 'full');
   if (!buf) return bad(res, 'ไม่พบไฟล์', 404);
   res.type('png').attachment(`daily-paint-day${dayNumber(o.day)}-no${o.edition_no}.png`).send(buf);
@@ -382,14 +399,15 @@ api.patch('/admin/users/:id', ...admin, wrap(async (req, res) => {
 // ตั้งธีม/ราคา ของวันนี้หรือวันถัดไป (ก่อนปิดแคนวาส)
 api.patch('/admin/canvases/:day', ...admin, wrap(async (req, res) => {
   const day = req.params.day;
-  if (!isDay(day)) return bad(res, 'วันที่ไม่ถูกต้อง');
+  if (!isDay(day) || !isTodayOrTomorrow(day)) return bad(res, 'แก้ได้เฉพาะแคนวาสวันนี้หรือพรุ่งนี้');
   await ensureCanvas(day);
   const theme = req.body?.theme ? String(req.body.theme).trim().slice(0, 60) : null;
   const themeEn = typeof req.body?.theme_en === 'string' ? req.body.theme_en.trim().slice(0, 60) : null;
   const price = req.body?.price_satang != null ? Math.floor(Number(req.body.price_satang)) : null;
   if (price != null && !(price >= 2000)) return bad(res, 'ราคาต่ำสุด 20 บาท');
+  if (price != null && !(price <= MAX_PRICE_SATANG)) return bad(res, 'ราคาสูงสุด 100,000 บาท');
   const cv = (await q(
-    `UPDATE canvases SET theme=COALESCE($2,theme), price_satang=COALESCE($3,price_satang), theme_en=COALESCE($4,theme_en) WHERE day=$1 AND status='open' RETURNING day, theme, theme_en, price_satang`,
+    `UPDATE canvases SET theme=COALESCE($2,theme), price_satang=COALESCE($3,price_satang), theme_en=COALESCE($4,theme_en), rev=rev+1 WHERE day=$1 AND status='open' RETURNING day, theme, theme_en, price_satang`,
     [day, theme, price, themeEn === null ? null : (themeEn || null)])).rows[0];
   if (!cv) return bad(res, 'แก้ได้เฉพาะแคนวาสที่ยังไม่ปิด', 409);
   res.json(cv);
@@ -397,17 +415,19 @@ api.patch('/admin/canvases/:day', ...admin, wrap(async (req, res) => {
 
 api.get('/admin/canvases/:day', ...admin, wrap(async (req, res) => {
   if (!isDay(req.params.day)) return bad(res, 'วันที่ไม่ถูกต้อง');
-  await ensureCanvas(req.params.day);
-  res.json(await canvasPayload(req.params.day, false));
+  if (isTodayOrTomorrow(req.params.day)) await ensureCanvas(req.params.day);
+  const cv = await canvasPayload(req.params.day, false);
+  if (!cv) return bad(res, 'ไม่มีแคนวาสของวันนั้น', 404);
+  res.json(cv);
 }));
 
 // สุ่มจานสีใหม่ (ได้เฉพาะก่อนมีคนวาด เพราะพิกเซลเก็บเป็นลำดับสี)
 api.post('/admin/canvases/:day/reroll', ...admin, wrap(async (req, res) => {
   const day = req.params.day;
-  if (!isDay(day)) return bad(res, 'วันที่ไม่ถูกต้อง');
+  if (!isDay(day) || !isTodayOrTomorrow(day)) return bad(res, 'แก้ได้เฉพาะแคนวาสวันนี้หรือพรุ่งนี้');
   await ensureCanvas(day);
   const r = await q(
-    `UPDATE canvases SET palette=$2 WHERE day=$1 AND status='open' AND NOT EXISTS (SELECT 1 FROM pixels WHERE day=$1)`,
+    `UPDATE canvases SET palette=$2, rev=rev+1 WHERE day=$1 AND status='open' AND NOT EXISTS (SELECT 1 FROM pixels WHERE day=$1)`,
     [day, randomPalette()]);
   if (!r.rowCount) return bad(res, 'เปลี่ยนจานสีได้เฉพาะแคนวาสที่ยังไม่มีใครวาด', 409);
   res.json(await canvasPayload(day, false));
@@ -435,9 +455,10 @@ api.post('/admin/payouts/:id/:action', ...admin, wrap(async (req, res) => {
 
 api.get('/admin/summary', ...admin, wrap(async (req, res) => {
   const s = (await q(`SELECT
-      (SELECT COALESCE(SUM(amount_satang),0)::int FROM orders WHERE status='paid') AS gross,
+      (SELECT COALESCE(SUM(amount_satang - refunded_satang),0)::int FROM orders WHERE status='paid') AS gross,
       (SELECT COALESCE(SUM(net_satang),0)::int FROM orders WHERE status='paid') AS net,
-      (SELECT COALESCE(SUM(amount_satang),0)::int FROM platform_revenue) AS platform,
+      (SELECT COALESCE(SUM(amount_satang - reversed_satang),0)::int FROM platform_revenue) AS platform,
+      (SELECT COALESCE(SUM(refunded_satang),0)::int FROM orders WHERE status='paid') AS refunded,
       (SELECT COUNT(*)::int FROM orders WHERE status='paid') AS sold`)).rows[0];
   res.json(s);
 }));
@@ -451,10 +472,14 @@ webhook.post('/api/webhooks/omise', express.raw({ type: '*/*', limit: '1mb' }), 
   try { ev = JSON.parse(raw.toString('utf8')); } catch { return res.status(400).end(); }
   if (ev?.object !== 'event' || !ev.id) return res.status(200).end();
   const fresh = (await q(`INSERT INTO webhook_events (id, type) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING id`, [ev.id, String(ev.key || '')])).rowCount;
-  if (fresh && String(ev.key || '').startsWith('charge.') && ev.data?.id) {
+  const key = String(ev.key || '');
+  // charge.* → data คือ charge; refund.* → data คือ refund ที่ชี้ไปยัง charge
+  const chargeId = key.startsWith('charge.') ? ev.data?.id
+    : key.startsWith('refund.') ? (typeof ev.data?.charge === 'string' ? ev.data.charge : ev.data?.charge?.id) : null;
+  if (fresh && typeof chargeId === 'string' && /^chrg_[A-Za-z0-9_]+$/.test(chargeId)) {
     try {
-      // ดึง charge จาก Omise อีกครั้งเพื่อยืนยันสถานะจริง
-      await applyCharge(await retrieveCharge(ev.data.id));
+      // ดึง charge จาก Omise อีกครั้งเพื่อยืนยันสถานะจริง (รวมยอดที่คืนเงินแล้ว)
+      await applyCharge(await retrieveCharge(chargeId));
     } catch (e) {
       await q(`DELETE FROM webhook_events WHERE id=$1`, [ev.id]); // ให้ประมวลผลใหม่ได้ถ้าส่งมาซ้ำ
       throw e;

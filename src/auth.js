@@ -5,8 +5,9 @@ import crypto from 'node:crypto';
 
 export const hashAseToken = t => crypto.createHash('sha256').update(t).digest('hex');
 
+// tv = รุ่นของโทเคน (users.token_ver) เปลี่ยนรหัสผ่านแล้วเลขเพิ่ม โทเคนเก่าใช้ไม่ได้ทันที
 export const signToken = user =>
-  jwt.sign({ sub: user.id, role: user.role }, config.jwtSecret, { expiresIn: '30d' });
+  jwt.sign({ sub: user.id, tv: user.token_ver ?? 0 }, config.jwtSecret, { expiresIn: '30d' });
 
 // รหัสเชื่อม Aseprite (dp_...) ใช้ได้เฉพาะเส้นทางที่ใส่ allowAse เท่านั้น
 export const allowAse = (req, res, next) => { req.allowAse = true; next(); };
@@ -28,8 +29,10 @@ export function requireAuth(req, res, next) {
     const p = jwt.verify(token, config.jwtSecret);
     if (p.kind) throw new Error('wrong token kind'); // กันเอาลิงก์ดาวน์โหลดมาใช้เป็นโทเคนล็อกอิน
     // อ่านสิทธิ์ล่าสุดจากฐานข้อมูลทุกครั้ง (ผู้ดูแลเปลี่ยนสิทธิ์แล้วมีผลทันที)
-    q(`SELECT id, role FROM users WHERE id=$1`, [Number(p.sub)]).then(({ rows }) => {
+    q(`SELECT id, role, token_ver FROM users WHERE id=$1`, [Number(p.sub)]).then(({ rows }) => {
       if (!rows[0]) return res.status(401).json({ error: 'ไม่พบบัญชีนี้แล้ว' });
+      // โทเคนรุ่นเก่า (ก่อนเปลี่ยนรหัสผ่าน หรือออกก่อนมีระบบนี้) ใช้ไม่ได้
+      if (p.tv !== rows[0].token_ver) return res.status(401).json({ error: 'โทเคนไม่ถูกต้องหรือหมดอายุ' });
       req.user = { id: rows[0].id, role: rows[0].role };
       next();
     }, next);

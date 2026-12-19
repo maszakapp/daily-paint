@@ -100,7 +100,7 @@ async function loadCanvas() {
     const firstDay = !canvas || canvas.day !== d.day;
     canvas = d;
     server = new Map(d.pixels.map(([n, p]) => [n >> 4, { c: n & 15, p }]));
-    if (firstDay) { pending = new Map(); undoS = []; redoS = []; sel = null; renderPal(); }
+    if (firstDay) { if (canvas && pending.size) toast(t('paint.dayChanged'), true); pending = new Map(); undoS = []; redoS = []; sel = null; renderPal(); }
     $('dayNo').textContent = 'DAY ' + d.number;
     applyDayColors(d.palette);
     $('themeH').removeAttribute('data-i18n'); $('themeH').textContent = themeOf(d);
@@ -641,7 +641,8 @@ $('save').onclick = async () => {
   for (const [i, c] of pending) (c >= 0 ? set : erase).push(c >= 0 ? [i % W, i >> 8, c] : [i % W, i >> 8]);
   $('save').disabled = true; $('save').textContent = t('paint.saving');
   try {
-    const r = await api('/canvas/today/pixels', { method: 'POST', body: { set, erase } });
+    // ส่งวันที่ไปด้วย: ถ้าข้ามเที่ยงคืนแล้ว เซิร์ฟเวอร์จะปฏิเสธ ไม่เอาสีของเมื่อวานไปลงแคนวาสวันใหม่
+    const r = await api('/canvas/today/pixels', { method: 'POST', body: { set, erase, day: canvas.day } });
     pending = new Map(); undoS = []; redoS = [];
     await loadCanvas(); toast(t('paint.saved'));
   } catch (e) { toast(e.message, true); stats(); }
@@ -745,7 +746,7 @@ async function showEarnings() {
     ].join('') || '<li class="mute">' + t('earn.none') + '</li>';
   } catch (e) { toast(e.message, true); }
 }
-$('ppF').onsubmit = async e => { e.preventDefault(); try { const d = await api('/me', { method: 'PATCH', body: { promptpay_id: $('ppIn').value } }); me = d.user; toast(t('earn.ppSaved')); } catch (er) { toast(er.message, true); } };
+$('ppF').onsubmit = async e => { e.preventDefault(); try { const d = await api('/me', { method: 'PATCH', body: { promptpay_id: $('ppIn').value, password: $('ppPw').value } }); me = d.user; $('ppPw').value = ''; toast(t('earn.ppSaved')); } catch (er) { toast(er.message, true); } };
 $('wdF').onsubmit = async e => { e.preventDefault(); try { await api('/me/payouts', { method: 'POST', body: { amount_satang: Math.round(+$('wdIn').value * 100) } }); $('wdIn').value = ''; toast(t('earn.sent')); showEarnings(); } catch (er) { toast(er.message, true); } };
 
 // ================= ผู้ดูแล =================
@@ -813,7 +814,7 @@ $('avFile').onchange = e => {
 $('avDel').onclick = async () => { try { applyMe((await api('/me/avatar', { method: 'DELETE' })).user); toast(t('set.avOk')); } catch (er) { toast(er.message, true); } };
 $('pwF').onsubmit = async e => {
   e.preventDefault();
-  try { await api('/me/password', { method: 'POST', body: { current: $('pwCur').value, next: $('pwNew').value } }); $('pwCur').value = $('pwNew').value = ''; toast(t('set.pwOk')); }
+  try { const d = await api('/me/password', { method: 'POST', body: { current: $('pwCur').value, next: $('pwNew').value } }); if (d.token) setAuth(d); $('pwCur').value = $('pwNew').value = ''; toast(t('set.pwOk')); }
   catch (er) { toast(er.message, true); }
 };
 
