@@ -5,7 +5,7 @@
 // app.js โหลดไฟล์นี้เฉพาะตอนภาพจำลองเลื่อนเข้ามาในจอ ถ้าเครื่องไม่รองรับ WebGL จะใช้ภาพจำลองแบบเดิม
 import * as THREE from './vendor/three/three.module.min.js';
 
-export const KINDS = ['mug', 'tee', 'poster', 'phone', 'tote'];
+export const KINDS = ['mug', 'tee', 'poster', 'phone', 'tote', 'sticker', 'phonecase', 'cushion', 'puzzle', 'mousepad', 'keychain', 'desktop'];
 
 // ---------- พื้นผิวภาพ ----------
 // src: canvas หรือ ImageBitmap (ในเบราว์เซอร์) หรือ { data, width, height } RGBA (ตอนเรนเดอร์ภาพนิ่ง)
@@ -207,6 +207,122 @@ const shadowed = m => { m.traverse(o => { if (o.isMesh) { o.castShadow = true; o
 
 // ---------- รูปทรงสินค้า (สูงประมาณ 2 หน่วย ศูนย์กลางที่จุดกำเนิด) ----------
 const builders = {
+  // สติกเกอร์ไดคัท / แม่เหล็กติดตู้เย็น: ขอบขาวรอบภาพ
+  sticker(tex) {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.ExtrudeGeometry(roundRect(1.9, 1.9, 0.2), { depth: 0.03, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2 }),
+      new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, clearcoat: 0.6 }));
+    g.add(base);
+    const art = new THREE.Mesh(fitUV(new THREE.ShapeGeometry(roundRect(1.66, 1.66, 0.1), 8)), print(tex, { roughness: 0.25 }));
+    art.position.z = 0.042; g.add(art);
+    g.rotation.set(-0.12, -0.3, 0.06);
+    return { obj: shadowed(g), floor: -1.05, cam: [0, 0.2, 5.6], target: [0, 0, 0] };
+  },
+  // เคสมือถือ: ภาพเต็มฝาหลัง มีกล้องนูน
+  phonecase(tex) {
+    const g = new THREE.Group();
+    const W = 0.98, H = 2.02, R = 0.16;
+    const body = new THREE.Mesh(new THREE.ExtrudeGeometry(roundRect(W, H, R), { depth: 0.08, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.035, bevelSegments: 6, curveSegments: 16 }),
+      new THREE.MeshPhysicalMaterial({ color: 0x1d1e22, roughness: 0.5 }));
+    body.position.z = -0.04; g.add(body);
+    const back = new THREE.Mesh(fitUV(new THREE.ShapeGeometry(roundRect(W - 0.02, H - 0.02, R - 0.01), 16), (W - 0.02) / (H - 0.02)), print(tex, { roughness: 0.3 }));
+    back.rotation.y = Math.PI; back.position.z = -0.078; g.add(back);
+    const bump = new THREE.Mesh(new THREE.ExtrudeGeometry(roundRect(0.38, 0.38, 0.09), { depth: 0.03, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2 }),
+      new THREE.MeshPhysicalMaterial({ color: 0x1d1e22, roughness: 0.35 }));
+    bump.rotation.y = Math.PI; bump.position.set(W / 2 - 0.27, H / 2 - 0.27, -0.08); g.add(bump);
+    for (const [x, y] of [[-0.08, 0.08], [0.08, -0.08], [-0.08, -0.08]]) {
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.04, 32), new THREE.MeshPhysicalMaterial({ color: 0x0c0c10, roughness: 0.05, clearcoat: 1 }));
+      lens.rotation.x = Math.PI / 2; lens.position.set(W / 2 - 0.27 + x, H / 2 - 0.27 + y, -0.125); g.add(lens);
+    }
+    g.rotation.set(-0.08, Math.PI + 0.32, -0.03);
+    return { obj: shadowed(g), floor: -1.12, cam: [0, 0.1, 6.2], target: [0, 0, 0] };
+  },
+  // หมอนอิง: ผ้าพองตรงกลาง ภาพอยู่ด้านหน้า
+  cushion(tex) {
+    const g = new THREE.Group(), S = 1.9;
+    const puff = (front) => {
+      const geo = new THREE.PlaneGeometry(S, S, 48, 48), p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i) / (S / 2), y = p.getY(i) / (S / 2), f = Math.cos(x * Math.PI / 2) * Math.cos(y * Math.PI / 2);
+        p.setZ(i, (front ? 1 : -1) * (0.04 + 0.34 * Math.pow(Math.max(0, f), 0.7)));
+        p.setX(i, p.getX(i) * (1 - 0.05 * f)); p.setY(i, p.getY(i) * (1 - 0.05 * f));
+      }
+      p.needsUpdate = true; geo.computeVertexNormals();
+      if (!front) geo.scale(-1, 1, 1);
+      return geo;
+    };
+    g.add(new THREE.Mesh(puff(true), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 })));
+    g.add(new THREE.Mesh(puff(false), cotton(0xe8e2d6)));
+    g.rotation.set(-0.08, -0.35, 0.04);
+    return { obj: shadowed(g), floor: -0.98, cam: [0, 0.3, 5.8], target: [0, 0, 0] };
+  },
+  // จิ๊กซอว์: ภาพบนแผ่น มีรอยต่อ และชิ้นหนึ่งยกออกมา
+  puzzle(tex) {
+    const g = new THREE.Group(), S = 2, N = 6, c = S / N;
+    const board = new THREE.Mesh(new THREE.BoxGeometry(S + 0.04, S + 0.04, 0.05), new THREE.MeshStandardMaterial({ color: 0xd9cfbd, roughness: 0.9 }));
+    board.position.z = -0.03; g.add(board);
+    g.add(new THREE.Mesh(new THREE.PlaneGeometry(S, S), print(tex, { roughness: 0.8 })));
+    const pts = [];
+    for (let k = 1; k < N; k++) { const v = -S / 2 + k * c; pts.push(-S / 2, v, 0.003, S / 2, v, 0.003, v, -S / 2, 0.003, v, S / 2, 0.003); }
+    const lines = new THREE.BufferGeometry(); lines.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    g.add(new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 })));
+    // ชิ้นที่ยกออก: ช่องว่างสีเข้ม และชิ้นภาพวางเฉียงข้างๆ
+    const [i, j] = [4, 1];
+    const hole = new THREE.Mesh(new THREE.PlaneGeometry(c, c), new THREE.MeshStandardMaterial({ color: 0xb8ad98, roughness: 1 }));
+    hole.position.set(-S / 2 + (i + 0.5) * c, -S / 2 + (j + 0.5) * c, 0.004); g.add(hole);
+    const pg = new THREE.PlaneGeometry(c, c), uv = pg.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, (i + uv.getX(k)) / N, (j + uv.getY(k)) / N);
+    const piece = new THREE.Mesh(pg, print(tex, { roughness: 0.8 }));
+    piece.position.set(S / 2 + 0.25, -S / 2 + 0.3, 0.12); piece.rotation.z = 0.4; g.add(piece);
+    g.rotation.set(-0.55, -0.2, 0);
+    return { obj: shadowed(g), floor: -0.95, cam: [0, 0.6, 5.8], target: [0, -0.1, 0] };
+  },
+  // แผ่นรองเมาส์: ยางดำ ขอบโค้ง ภาพเต็มด้านบน
+  mousepad(tex) {
+    const g = new THREE.Group(), S = 2.1;
+    const pad = new THREE.Mesh(new THREE.ExtrudeGeometry(roundRect(S, S, 0.14), { depth: 0.04, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2 }),
+      new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.95 }));
+    pad.position.z = -0.05; g.add(pad);
+    const top = new THREE.Mesh(fitUV(new THREE.ShapeGeometry(roundRect(S - 0.02, S - 0.02, 0.13), 8)), print(tex, { roughness: 0.75 }));
+    top.position.z = 0.002; g.add(top);
+    g.rotation.set(-0.62, -0.25, 0);
+    return { obj: shadowed(g), floor: -0.95, cam: [0, 0.6, 5.8], target: [0, -0.1, 0] };
+  },
+  // พวงกุญแจอะคริลิก: แผ่นใส ภาพอยู่ข้างใน ห่วงและพวงด้านบน
+  keychain(tex) {
+    const g = new THREE.Group(), S = 1.35;
+    const acrylic = new THREE.Mesh(new THREE.ExtrudeGeometry(roundRect(S, S + 0.25, 0.16), { depth: 0.09, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 4 }),
+      new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.03, transmission: 0.9, thickness: 0.1, clearcoat: 1, transparent: true, opacity: 0.55 }));
+    acrylic.position.set(0, -0.12, -0.045); g.add(acrylic);
+    const art = new THREE.Mesh(new THREE.PlaneGeometry(S - 0.12, S - 0.12), print(tex, { roughness: 0.3 }));
+    art.position.set(0, -0.24, 0.001); g.add(art);
+    const metal = new THREE.MeshPhysicalMaterial({ color: 0xc9ccd2, metalness: 1, roughness: 0.25 });
+    const hole = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.018, 12, 32), metal); hole.position.set(0, 0.62, 0.05); g.add(hole);
+    for (let k = 0; k < 3; k++) {
+      const link = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.015, 10, 24), metal);
+      link.scale.set(0.7, 1.2, 1); link.rotation.y = k % 2 ? Math.PI / 2 : 0; link.position.set(0, 0.72 + k * 0.11, 0.05); g.add(link);
+    }
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.025, 16, 64), metal); ring.position.set(0, 1.3, 0.05); ring.rotation.y = 0.9; g.add(ring);
+    g.rotation.set(0, -0.3, 0.05);
+    return { obj: shadowed(g), floor: -1.0, cam: [0, 0.35, 6.2], target: [0, 0.2, 0], sway: 0.5 };
+  },
+  // วอลเปเปอร์คอม: จอภาพพร้อมขาตั้ง ภาพเต็มจอ (ตัดบนล่างให้พอดีจอกว้าง)
+  desktop(tex) {
+    const g = new THREE.Group(), W = 2.7, H = 1.62;
+    const frame = new THREE.Mesh(new THREE.ExtrudeGeometry(roundRect(W, H, 0.06), { depth: 0.07, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 3 }),
+      new THREE.MeshPhysicalMaterial({ color: 0x1b1c20, metalness: 0.4, roughness: 0.4 }));
+    frame.position.set(0, 0.35, -0.07); g.add(frame);
+    const geo = new THREE.PlaneGeometry(W - 0.1, H - 0.1), uv = geo.attributes.uv, a = (W - 0.1) / (H - 0.1);
+    for (let k = 0; k < uv.count; k++) uv.setY(k, 0.5 + (uv.getY(k) - 0.5) / a);
+    const screen = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.4, roughness: 0.1, clearcoat: 1 }));
+    screen.position.set(0, 0.35, 0.016); g.add(screen);
+    const stand = new THREE.MeshPhysicalMaterial({ color: 0xc8cad0, metalness: 0.8, roughness: 0.3 });
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.6, 0.06), stand); neck.position.set(0, -0.62, -0.12); g.add(neck);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.035, 0.5), stand); foot.position.set(0, -0.93, -0.05); g.add(foot);
+    g.rotation.set(-0.05, -0.32, 0);
+    return { obj: shadowed(g), floor: -0.95, cam: [0, 0.3, 6.4], target: [0, 0.1, 0] };
+  },
+
   mug(tex) {
     const g = new THREE.Group();
     // ผนังแก้วมีความหนา: ด้านนอก ขอบปาก ด้านใน และก้น หมุนรอบแกน y

@@ -10,7 +10,7 @@ test('ภาพจำลอง 3D', async t => {
   const THREE = await import('../public/vendor/three/three.module.min.js');
 
   await t.test('สร้างฉากได้ครบ 5 แบบ และวางภาพตัวอย่างลงบนสินค้า', () => {
-    assert.deepEqual(M.KINDS, ['mug', 'tee', 'poster', 'phone', 'tote']);
+    assert.deepEqual(M.KINDS, ['mug', 'tee', 'poster', 'phone', 'tote', 'sticker', 'phonecase', 'cushion', 'puzzle', 'mousepad', 'keychain', 'desktop']);
     const tex = M.makeTexture({ data: new Uint8Array(128 * 128 * 4).fill(200), width: 128, height: 128 });
     assert.equal(tex.colorSpace, THREE.SRGBColorSpace);
     for (const k of M.KINDS) {

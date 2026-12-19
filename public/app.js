@@ -831,6 +831,7 @@ async function show3d(day, kind) {
   m3Day = day;
   $('m3dTabs').innerHTML = MOCKS.map(k => `<button type="button" role="tab" data-m3="${k}" aria-selected="${k === kind}">${esc(t('mock.' + k))}</button>`).join('');
   if (!$('m3dD').open) $('m3dD').showModal();
+  $('m3dTabs').querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   m3Close?.();
   // ตัวดูใหม่ทุกครั้งต้องใช้ canvas ใหม่ (WebGL ผูกกับ canvas เดิมไม่ได้หลังปิด)
   const old = $('m3dCv'), cv = old.cloneNode(false); old.replaceWith(cv);
@@ -846,7 +847,7 @@ document.addEventListener('click', e => {
 $('m3dD').addEventListener('close', () => { m3Close?.(); m3Close = null; });
 
 // ===== ภาพจำลองสินค้า: วาดรูปทรงเองบน canvas แล้ววางภาพเต็ม 256 ไม่มีลายน้ำลงไป =====
-const MOCKS = ['mug', 'tee', 'poster', 'phone', 'tote'];
+const MOCKS = ['mug', 'tee', 'poster', 'phone', 'tote', 'sticker', 'phonecase', 'cushion', 'puzzle', 'mousepad', 'keychain', 'desktop'];
 function mockRow(c) {
   if (!c.preview_url) return '';
   return `<div class="mocks" role="list" aria-label="${esc(t('mock.title'))}">${MOCKS.map(m =>
@@ -894,6 +895,50 @@ function drawMock(g, kind, bmp, W, H) {
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 5;
     g.font = '600 6px system-ui, sans-serif'; g.fillText('Sunday 20 December', 120, 46);
     g.font = '700 26px system-ui, sans-serif'; g.fillText('9:41', 120, 72); g.shadowBlur = 0;
+  } else if (kind === 'sticker') {
+    g.save(); g.translate(120, 120); g.rotate(-0.08);
+    g.shadowColor = 'rgba(0,0,0,.18)'; g.shadowBlur = 8; g.shadowOffsetY = 3;
+    g.fillStyle = '#fff'; rrect(g, -78, -78, 156, 156, 18); g.fill(); g.shadowColor = 'transparent';
+    g.save(); rrect(g, -68, -68, 136, 136, 10); g.clip(); art(g, bmp, -68, -68, 136, 136); g.restore();
+    g.restore();
+  } else if (kind === 'phonecase') {
+    g.fillStyle = 'rgba(0,0,0,.12)'; rrect(g, 76, 18, 96, 212, 18); g.fill();
+    g.fillStyle = '#1d1e22'; rrect(g, 72, 14, 96, 212, 18); g.fill();
+    g.save(); rrect(g, 75, 17, 90, 206, 15); g.clip(); art(g, bmp, 75, 17, 90, 206, true); g.restore();
+    g.fillStyle = '#1d1e22'; rrect(g, 80, 22, 38, 38, 9); g.fill();
+    g.fillStyle = '#0c0c10'; for (const [x, y] of [[90, 32], [108, 32], [90, 50]]) { g.beginPath(); g.arc(x, y, 6, 0, Math.PI * 2); g.fill(); }
+  } else if (kind === 'cushion') {
+    g.fillStyle = 'rgba(0,0,0,.14)'; g.beginPath(); g.ellipse(124, 210, 84, 10, 0, 0, Math.PI * 2); g.fill();
+    g.save(); g.beginPath(); g.moveTo(40, 40); g.quadraticCurveTo(120, 52, 200, 40); g.quadraticCurveTo(188, 120, 200, 200); g.quadraticCurveTo(120, 188, 40, 200); g.quadraticCurveTo(52, 120, 40, 40); g.clip();
+    art(g, bmp, 40, 40, 160, 160);
+    const sh = g.createRadialGradient(110, 105, 20, 120, 120, 120); sh.addColorStop(0, 'rgba(255,255,255,.12)'); sh.addColorStop(1, 'rgba(0,0,0,.22)');
+    g.fillStyle = sh; g.fillRect(40, 40, 160, 160); g.restore();
+  } else if (kind === 'puzzle') {
+    g.fillStyle = '#d9cfbd'; g.fillRect(36, 36, 168, 168);
+    art(g, bmp, 40, 40, 160, 160);
+    const c = 160 / 6;
+    g.fillStyle = '#b8ad98'; g.fillRect(40 + 4 * c, 40 + 4 * c, c, c);
+    g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; g.beginPath();
+    for (let k = 1; k < 6; k++) { g.moveTo(40 + k * c, 40); g.lineTo(40 + k * c, 200); g.moveTo(40, 40 + k * c); g.lineTo(200, 40 + k * c); }
+    g.stroke();
+    g.save(); g.translate(206, 214); g.rotate(0.35); g.shadowColor = 'rgba(0,0,0,.25)'; g.shadowBlur = 4;
+    g.drawImage(bmp, bmp.width * 4 / 6, bmp.height * 4 / 6, bmp.width / 6, bmp.height / 6, -c / 2, -c / 2, c, c); g.restore();
+  } else if (kind === 'mousepad') {
+    g.fillStyle = 'rgba(0,0,0,.14)'; rrect(g, 30, 50, 186, 150, 14); g.fill();
+    g.fillStyle = '#18181b'; rrect(g, 26, 44, 186, 150, 14); g.fill();
+    g.save(); rrect(g, 29, 47, 180, 144, 12); g.clip(); art(g, bmp, 29, 47, 180, 144, true); g.restore();
+  } else if (kind === 'keychain') {
+    g.strokeStyle = '#b9bcc3'; g.lineWidth = 5; g.beginPath(); g.arc(120, 40, 22, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 3; g.beginPath(); g.moveTo(120, 62); g.lineTo(120, 82); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.55)'; g.strokeStyle = 'rgba(0,0,0,.15)'; g.lineWidth = 1.5;
+    rrect(g, 58, 80, 124, 140, 14); g.fill(); g.stroke();
+    g.fillStyle = '#efece6'; g.beginPath(); g.arc(120, 90, 5, 0, Math.PI * 2); g.fill();
+    art(g, bmp, 66, 100, 108, 108);
+    g.fillStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.moveTo(60, 82); g.lineTo(110, 82); g.lineTo(60, 160); g.fill();
+  } else if (kind === 'desktop') {
+    g.fillStyle = '#c8cad0'; g.fillRect(108, 160, 24, 34); g.fillRect(80, 192, 80, 8);
+    g.fillStyle = '#1b1c20'; rrect(g, 20, 48, 200, 120, 8); g.fill();
+    g.save(); rrect(g, 25, 53, 190, 110, 4); g.clip(); art(g, bmp, 25, 53, 190, 110, true); g.restore();
   } else if (kind === 'tote') {
     g.strokeStyle = '#cdbf9f'; g.lineWidth = 8; g.beginPath(); g.arc(98, 74, 22, Math.PI, 0); g.stroke(); g.beginPath(); g.arc(142, 74, 22, Math.PI, 0); g.stroke();
     g.fillStyle = '#e9dfc7'; g.fillRect(52, 72, 136, 150);
