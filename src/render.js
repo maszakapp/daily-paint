@@ -55,6 +55,14 @@ function watermarkSvg(size) {
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><g transform="rotate(-30 ${size / 2} ${size / 2})">${rows.join('')}</g></svg>`);
 }
 
+// ภาพเล็กไม่มีลายน้ำ สำหรับวางในภาพจำลองสินค้าเท่านั้น: ย่อจาก 256 เหลือ 128 แบบเฉลี่ยสี
+// พิกเซลถูกผสมกัน ขยายกลับเป็นภาพคมชัดที่ขายไม่ได้ (ภาพ 256 แบบคมชัดคือภาพเต็มที่ขาย จึงไม่ส่งขนาดนั้น)
+export const MOCK_SIZE = 128;
+export async function renderMock(pixels, palette) {
+  const base = await renderCanvas(pixels, palette, W);
+  return sharp(base).resize(MOCK_SIZE, MOCK_SIZE, { kernel: 'lanczos3' }).png().toBuffer();
+}
+
 // ภาพตัวอย่างสำหรับหน้าร้าน (มีลายน้ำ)
 export async function renderPreview(pixels, palette, size = 512) {
   const base = await renderCanvas(pixels, palette, size);

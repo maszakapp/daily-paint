@@ -15,8 +15,9 @@ test('ภาพจำลองสินค้าและสิทธิ์ก�
   // ภาพจำลองเป็น canvas กันเซฟแบบเดียวกับภาพในร้าน ไม่มี <img> หรือที่อยู่ไฟล์เต็ม
   assert.match(mock, /class="prot mock"/);
   assert.ok(!/<img|full\.png|\/download/.test(mock));
-  // โหลดแค่ภาพตัวอย่างมีลายน้ำ
-  assert.match(app, /\/api\/canvases\/\$\{encodeURIComponent\(day\)\}\/preview\.png/);
+  // ภาพหลักใช้ภาพตัวอย่างมีลายน้ำ ภาพจำลองใช้ภาพเล็ก mock.png
+  assert.match(app, /\/api\/canvases\/\$\{encodeURIComponent\(day\)\}\/\$\{kind\}\.png/);
+  assert.match(app, /loadBmp\(day, el\.dataset\.mock \? 'mock' : 'preview'\)/);
   // ข้อกำหนด: ไทยและอังกฤษ
   assert.match(terms, /id="licence"/);
   assert.match(terms, /เชิงพาณิชย์/);

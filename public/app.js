@@ -792,16 +792,17 @@ const protIO = 'IntersectionObserver' in window ? new IntersectionObserver(es =>
 function drawProtected(root) {
   root.querySelectorAll('canvas.prot[data-day]').forEach(el => (protIO ? protIO.observe(el) : paintProt(el)));
 }
-// โหลดภาพตัวอย่าง (มีลายน้ำ) ครั้งเดียวต่อแคนวาส ใช้ทั้งภาพหลักและภาพจำลองสินค้า
-const previewBmp = new Map();
-const loadPreview = day => {
-  if (!previewBmp.has(day)) previewBmp.set(day, fetch(`/api/canvases/${encodeURIComponent(day)}/preview.png`).then(r => r.blob()).then(b => createImageBitmap(b)));
-  return previewBmp.get(day);
+// โหลดภาพครั้งเดียวต่อแคนวาส: ภาพตัวอย่างมีลายน้ำ (ภาพหลักในร้าน) และภาพเล็ก 128 ไม่มีลายน้ำ (ภาพจำลองสินค้า)
+const bmpCache = new Map();
+const loadBmp = (day, kind) => {
+  const k = kind + ':' + day;
+  if (!bmpCache.has(k)) bmpCache.set(k, fetch(`/api/canvases/${encodeURIComponent(day)}/${kind}.png`).then(r => r.blob()).then(b => createImageBitmap(b)));
+  return bmpCache.get(k);
 };
 async function paintProt(el) {
   const day = el.dataset.day; if (!day) return;
   try {
-    const bmp = await loadPreview(day);
+    const bmp = await loadBmp(day, el.dataset.mock ? 'mock' : 'preview');
     const g = el.getContext('2d'); g.imageSmoothingEnabled = false;
     if (el.dataset.mock) drawMock(g, el.dataset.mock, bmp, el.width, el.height);
     else g.drawImage(bmp, 0, 0, el.width, el.height);
@@ -809,7 +810,7 @@ async function paintProt(el) {
   } catch { /* โหลดไม่ได้ก็เว้นว่างไว้ */ }
 }
 
-// ===== ภาพจำลองสินค้า: วาดรูปทรงเองบน canvas แล้ววางภาพตัวอย่างมีลายน้ำลงไป (ไม่ใช่ไฟล์เต็ม) =====
+// ===== ภาพจำลองสินค้า: วาดรูปทรงเองบน canvas แล้ววางภาพเล็ก 128 ไม่มีลายน้ำลงไป (ไม่ใช่ไฟล์เต็ม) =====
 const MOCKS = ['mug', 'tee', 'poster', 'phone', 'tote'];
 function mockRow(c) {
   if (!c.preview_url) return '';
@@ -820,7 +821,8 @@ const licLine = c => `<div class="lic mute">${esc(t('shop.licence', baht(c.comme
 function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function art(g, bmp, x, y, w, h, crop = false) {
   // crop = ตัดให้เต็มกรอบ (มือถือ) ไม่งั้นวางทั้งภาพตรงกลาง
-  g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.imageSmoothingEnabled = false;
+  // ภาพเล็ก 128 ถูกขยาย: เปิดการทำให้นุ่ม ไม่งั้นเป็นบล็อก
+  g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.imageSmoothingEnabled = true;
   if (crop) { const s = Math.max(w, h); g.drawImage(bmp, x + (w - s) / 2, y + (h - s) / 2, s, s); }
   else { const s = Math.min(w, h); g.drawImage(bmp, x + (w - s) / 2, y + (h - s) / 2, s, s); }
   g.restore();
