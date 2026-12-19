@@ -9,7 +9,7 @@ import { randomPalette } from './random.js';
 import { createPromptPayCharge, retrieveCharge, verifyWebhookSignature } from './omise.js';
 import { applyCharge } from './payments.js';
 import * as storage from './storage.js';
-import { renderLive } from './render.js';
+import { renderLive, renderCanvas } from './render.js';
 import { START_DAY } from './config.js';
 
 export const api = express.Router();
@@ -142,9 +142,9 @@ api.get('/canvases', wrap(async (req, res) => {
 
 api.get('/canvases/:day/preview.png', wrap(async (req, res) => {
   if (!isDay(req.params.day)) return bad(res, 'วันที่ไม่ถูกต้อง');
-  const cv = (await q(`SELECT preview_key FROM canvases WHERE day=$1`, [req.params.day])).rows[0];
-  if (!cv?.preview_key) return bad(res, 'ยังไม่มีภาพ', 404);
-  res.type('png').set('Cache-Control', 'public, max-age=86400').send(await storage.get(cv.preview_key));
+  const buf = await canvasImage(req.params.day, 'preview');
+  if (!buf) return bad(res, 'ยังไม่มีภาพ', 404);
+  res.type('png').set('Cache-Control', 'public, max-age=86400').send(buf);
 }));
 
 // ---------- สคริปต์ Aseprite ----------
@@ -173,6 +173,19 @@ api.get('/canvases/:day/live.png', wrap(async (req, res) => {
   const px = (await q(`SELECT x,y,color FROM pixels WHERE day=$1`, [req.params.day])).rows;
   res.type('png').set('Cache-Control', 'no-store').send(await renderLive(px, cv.palette));
 }));
+
+// อ่านไฟล์ภาพ ถ้าหาย (เช่น ดิสก์ของโฮสต์ถูกล้างตอน deploy ใหม่) ให้สร้างใหม่จากพิกเซลในฐานข้อมูล
+async function canvasImage(day, kind) {
+  const cv = (await q(`SELECT palette, image_key, preview_key, status FROM canvases WHERE day=$1`, [day])).rows[0];
+  if (!cv || cv.status === 'open') return null;
+  const key = kind === 'full' ? cv.image_key : cv.preview_key;
+  if (key) { try { return await storage.get(key); } catch {} }
+  const px = (await q(`SELECT x,y,color FROM pixels WHERE day=$1`, [day])).rows;
+  const buf = await renderCanvas(px, cv.palette, kind === 'full' ? 2048 : 512);
+  const k = await storage.put(`canvases/${day}/${kind === 'full' ? 'full' : 'preview'}.png`, buf);
+  await q(`UPDATE canvases SET ${kind === 'full' ? 'image_key' : 'preview_key'}=$2 WHERE day=$1`, [day, k]);
+  return buf;
+}
 
 // ---------- ร้านค้า ----------
 api.post('/canvases/:day/buy', requireAuth, wrap(async (req, res) => {
@@ -226,9 +239,10 @@ api.get('/me/library', requireAuth, wrap(async (req, res) => {
 api.get('/download', wrap(async (req, res) => {
   let oid;
   try { oid = verifyDownload(String(req.query.token || '')); } catch { return bad(res, 'ลิงก์หมดอายุ กลับไปที่คลังภาพแล้วกดดาวน์โหลดใหม่', 401); }
-  const o = (await q(`SELECT o.*, c.image_key FROM orders o JOIN canvases c ON c.day=o.day WHERE o.id=$1 AND o.status='paid'`, [oid])).rows[0];
-  if (!o?.image_key) return bad(res, 'ไม่พบไฟล์', 404);
-  res.type('png').attachment(`daily-paint-day${dayNumber(o.day)}-no${o.edition_no}.png`).send(await storage.get(o.image_key));
+  const o = (await q(`SELECT * FROM orders WHERE id=$1 AND status='paid'`, [oid])).rows[0];
+  const buf = o && await canvasImage(o.day, 'full');
+  if (!buf) return bad(res, 'ไม่พบไฟล์', 404);
+  res.type('png').attachment(`daily-paint-day${dayNumber(o.day)}-no${o.edition_no}.png`).send(buf);
 }));
 
 // ---------- รายได้นักวาด ----------

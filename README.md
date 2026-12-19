@@ -47,7 +47,7 @@ API ที่สคริปต์ใช้: `GET /api/aseprite/day?n=DAY` (ข�
 ```bash
 npm install
 cp .env.example .env        # แล้วแก้ค่าในไฟล์ .env
-npm run db:init             # สร้างตาราง
+npm run db:init             # สร้างตาราง (ไม่บังคับ: เซิร์ฟเวอร์สร้างเองตอนเริ่ม)
 npm start                   # เปิด http://localhost:3000
 ```
 
@@ -67,6 +67,18 @@ npm start                   # เปิด http://localhost:3000
 - ระบบไม่เชื่อสถานะจากหน้าเว็บหรือจาก webhook ตรงๆ แต่จะ **ดึง charge จาก Omise อีกรอบ** แล้วเช็กสถานะ ยอดเงิน และสกุลเงิน
 - webhook ซ้ำจะไม่ถูกนับซ้ำ (ตาราง `webhook_events` + ข้อจำกัดใน `ledger`)
 - ถ้า webhook ไม่มา หน้าเว็บของผู้ซื้อจะถามสถานะ และเซิร์ฟเวอร์เช็กกับ Omise ให้เอง
+
+## ขึ้นเซิร์ฟเวอร์ Railway (ง่ายสุด)
+1. New project › Deploy from GitHub repo › เลือก `daily-paint`
+2. ในโปรเจกต์ กด **+ Create** › Database › **PostgreSQL**
+3. ที่บริการ daily-paint › **Variables** ใส่:
+   - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}`
+   - `JWT_SECRET` = ข้อความสุ่มยาวๆ
+   - `NODE_ENV` = `production`
+   - `PUBLIC_URL` = โดเมนที่ได้จากข้อ 4 (เช่น `https://daily-paint-production.up.railway.app`)
+   - `OMISE_SECRET_KEY`, `OMISE_WEBHOOK_SECRET` (ใส่ทีหลังได้ ระหว่างนี้ปุ่มซื้อจะยังใช้ไม่ได้)
+4. **Settings › Networking › Generate Domain** → ได้ URL ของเว็บ
+5. ตารางในฐานข้อมูลสร้างเองตอนเซิร์ฟเวอร์เริ่ม ไม่ต้องรันคำสั่งเพิ่ม · ไฟล์ภาพถ้าหายตอน deploy ใหม่ ระบบสร้างใหม่จากพิกเซลให้เอง
 
 ## ขึ้นเซิร์ฟเวอร์จริง
 
