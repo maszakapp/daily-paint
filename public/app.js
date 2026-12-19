@@ -552,34 +552,48 @@ function decodeDP(text) {
   }
   return k === w * h ? { date, cells } : null;
 }
-// รูปแบบ JSON แบบ BasePaint: [{"point":{"x":5,"y":67},"color":1}, ...]
-function decodePoints(text) {
+// รูปแบบ JSON แบบ BasePaint: [{"point":{"x":5,"y":67},"color":1}, ...] (ไฟล์ที่ Export จาก Aseprite)
+// คืน { cells, skipped, outside } หรือ { error: คีย์ข้อความ, n: ลำดับจุดที่ผิด }
+// แยกเป็นฟังก์ชันล้วน (ไม่แตะหน้าเว็บ) เพื่อทดสอบได้
+function decodePointsWith(text, paletteLen) {
   let arr;
-  try { arr = JSON.parse(String(text).trim()); } catch { return null; }
-  if (!Array.isArray(arr) || !arr.length || arr.length > W * W) return null;
-  const n = canvas.palette.length, seen = new Map(), bad = { range: 0 };
-  for (const p of arr) {
-    const x = p?.point?.x, y = p?.point?.y, c = p?.color;
-    if (![x, y, c].every(Number.isInteger) || x < 0 || y < 0 || x >= W || y >= W || c < 0) return null;
-    if (c >= n) { bad.range++; continue; }
-    seen.set(y * W + x, [x, y, c]);
+  try { arr = JSON.parse(String(text).replace(/^\uFEFF/, '').trim()); } catch { return { error: 'code.badJson' }; }
+  if (!Array.isArray(arr)) return { error: 'code.badJson' };
+  if (!arr.length) return { error: 'code.empty' };
+  if (arr.length > W * W) return { error: 'code.tooMany' };
+  const seen = new Map(); let skipped = 0, outside = 0;
+  for (let k = 0; k < arr.length; k++) {
+    const p = arr[k], x = p?.point?.x, y = p?.point?.y, c = p?.color;
+    if (![x, y, c].every(Number.isInteger) || c < 0) return { error: 'code.badItem', n: k + 1 };
+    if (x < 0 || y < 0 || x >= W || y >= W) { outside++; continue; }
+    if (c >= paletteLen) { skipped++; continue; }
+    seen.set(y * W + x, [x, y, c]); // ตำแหน่งซ้ำ ใช้อันหลังสุด
   }
-  return { date: null, cells: [...seen.values()], skipped: bad.range };
+  return { date: null, cells: [...seen.values()], skipped, outside };
 }
+const decodePoints = text => decodePointsWith(text, canvas.palette.length);
 $('codeBtn').onclick = () => { if (canEdit()) { $('codeIn').value = ''; $('codeD').showModal(); setTimeout(() => $('codeIn').focus(), 50); } };
-$('codeF').onsubmit = e => {
-  e.preventDefault();
-  const raw = $('codeIn').value;
-  const d = raw.trim().startsWith('[') ? decodePoints(raw) : decodeDP(raw);
+// วางโค้ด/ไฟล์ลงแคนวาสเป็นพิกเซลที่ยังไม่บันทึก ให้ตรวจดูแล้วกดบันทึกเอง
+function placeCode(raw) {
+  const d = raw.replace(/^\uFEFF/, '').trim().startsWith('[') ? decodePoints(raw) : decodeDP(raw);
   if (!d) { toast(t('code.bad'), true); return; }
+  if (d.error) { toast(t(d.error, d.n), true); return; }
   if (d.date && d.date !== canvas.day) { toast(t('code.wrongDay', { a: d.date, b: canvas.day }), true); return; }
-  if (d.skipped) toast(t('code.skipped', { n: d.skipped.toLocaleString(), m: canvas.palette.length - 1 }), true);
-  if (!d.cells.length) return;
+  const warn = [];
+  if (d.skipped) warn.push(t('code.skipped', { n: d.skipped.toLocaleString(), m: canvas.palette.length - 1 }));
+  if (d.outside) warn.push(t('code.outside', d.outside.toLocaleString()));
+  if (!d.cells.length) { toast(warn.join(' ') || t('code.bad'), true); return; }
   $('codeD').close();
   begin();
   for (const [x, y, c] of d.cells) paintAt(x, y, false, c);
   const n = stroke.size; commit(); draw();
-  if (!d.skipped) toast(t('code.placed', n.toLocaleString()));
+  toast([t('code.placed', n.toLocaleString()), ...warn].join(' '), warn.length > 0);
+}
+$('codeF').onsubmit = e => { e.preventDefault(); placeCode($('codeIn').value); };
+$('codeFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f || !canvas) return;
+  if (f.size > 8 * 1024 * 1024) { toast(t('code.tooBig'), true); return; }
+  placeCode(await f.text());
 };
 
 // ---- วางภาพลงแคนวาส (เช่น ภาพที่วาดใน Aseprite): แปลงสีเป็นจานสีของวันนี้ แล้วคลิกวาง
@@ -635,16 +649,27 @@ cv.addEventListener('pointerleave', () => { if (op && op.kind === 'stamp' && !op
 
 
 // บันทึก
+// เซิร์ฟเวอร์รับได้ครั้งละไม่เกิน 20,000 จุด: งานใหญ่ (เช่น ไฟล์จาก Aseprite) ส่งเป็นหลายชุดต่อกัน
+const SAVE_CHUNK = 20000;
 $('save').onclick = async () => {
-  const set = [], erase = [];
-  for (const [i, c] of pending) (c >= 0 ? set : erase).push(c >= 0 ? [i % W, i >> 8, c] : [i % W, i >> 8]);
+  const items = [...pending];
   $('save').disabled = true; $('save').textContent = t('paint.saving');
+  let sent = 0;
   try {
-    // ส่งวันที่ไปด้วย: ถ้าข้ามเที่ยงคืนแล้ว เซิร์ฟเวอร์จะปฏิเสธ ไม่เอาสีของเมื่อวานไปลงแคนวาสวันใหม่
-    const r = await api('/canvas/today/pixels', { method: 'POST', body: { set, erase, day: canvas.day } });
-    pending = new Map(); undoS = []; redoS = [];
+    for (let k = 0; k < items.length; k += SAVE_CHUNK) {
+      const set = [], erase = [];
+      for (const [i, c] of items.slice(k, k + SAVE_CHUNK)) (c >= 0 ? set : erase).push(c >= 0 ? [i % W, i >> 8, c] : [i % W, i >> 8]);
+      // ส่งวันที่ไปด้วย: ถ้าข้ามเที่ยงคืนแล้ว เซิร์ฟเวอร์จะปฏิเสธ ไม่เอาสีของเมื่อวานไปลงแคนวาสวันใหม่
+      await api('/canvas/today/pixels', { method: 'POST', body: { set, erase, day: canvas.day } });
+      for (const [i] of items.slice(k, k + SAVE_CHUNK)) pending.delete(i); // ชุดที่ส่งแล้วไม่ต้องส่งซ้ำ
+      sent = Math.min(items.length, k + SAVE_CHUNK);
+    }
+    undoS = []; redoS = [];
     await loadCanvas(); toast(t('paint.saved'));
-  } catch (e) { toast(e.message, true); stats(); }
+  } catch (e) {
+    if (sent) { undoS = []; redoS = []; await loadCanvas(); }
+    toast(sent ? t('paint.savedPart', { a: sent.toLocaleString(), b: items.length.toLocaleString() }) + ' ' + e.message : e.message, true); stats();
+  }
 };
 addEventListener('beforeunload', e => { if (pending.size) { e.preventDefault(); e.returnValue = ''; } });
 
