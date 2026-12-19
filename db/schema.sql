@@ -235,3 +235,8 @@ DO $$ BEGIN
   END IF;
 END $$;
 ALTER TABLE canvases ADD COLUMN IF NOT EXISTS commercial_price_satang INTEGER;
+
+-- ราคาดอลลาร์ (เว็บภาษาอังกฤษ จ่ายผ่าน PayPal): สกุลที่เก็บจริง และยอดในหน่วยย่อยของสกุลนั้น (เซ็นต์)
+-- amount_satang ยังเป็นราคาบาท ใช้คิดรายได้และสรุปยอดเหมือนเดิม
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT 'THB';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS amount_minor INTEGER;

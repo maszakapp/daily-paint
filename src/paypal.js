@@ -3,6 +3,11 @@
 import { config } from './config.js';
 import { q, tx } from './db.js';
 import { settlePaid, settleRefund } from './payments.js';
+import { toOrderSatang } from './currency.js';
+
+// สกุลและยอด (หน่วยย่อย) ที่เก็บจริงของออเดอร์: บาทเป็นค่าเริ่มต้น ดอลลาร์สำหรับเว็บภาษาอังกฤษ
+const ccy = o => o.currency || 'THB';
+const minorOf = o => (ccy(o) === 'THB' ? o.amount_satang : o.amount_minor);
 
 export const paypalEnabled = () => !!(config.paypalClientId && config.paypalClientSecret);
 export const paypalApi = () => (config.paypalMode === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com');
@@ -51,7 +56,7 @@ export async function createPaypalOrder(order, publicUrl) {
     intent: 'CAPTURE',
     purchase_units: [{
       custom_id: order.id, invoice_id: order.id, description: `Daily Paint ${order.day}`,
-      amount: { currency_code: 'THB', value: toValue(order.amount_satang) },
+      amount: { currency_code: ccy(order), value: toValue(minorOf(order)) },
     }],
     payment_source: { paypal: { experience_context: {
       brand_name: 'Daily Paint', user_action: 'PAY_NOW', shipping_preference: 'NO_SHIPPING',
@@ -75,7 +80,7 @@ export async function syncPaypalOrder(orderId, { capture = true } = {}) {
   let pp = await call('GET', `/v2/checkout/orders/${encodeURIComponent(o.paypal_order_id)}`);
   // capture เฉพาะเมื่อยอดและสกุลเงินที่ผู้ซื้อยืนยันตรงกับราคาของเรา
   const amt0 = (pp.purchase_units || [])[0]?.amount;
-  const sameAmount = amt0?.currency_code === 'THB' && toSatang(amt0?.value) === o.amount_satang;
+  const sameAmount = amt0?.currency_code === ccy(o) && toSatang(amt0?.value) === minorOf(o);
   if (pp.status === 'APPROVED' && capture && o.status === 'pending' && sameAmount) {
     try {
       pp = await call('POST', `/v2/checkout/orders/${encodeURIComponent(o.paypal_order_id)}/capture`, {}, { 'PayPal-Request-Id': `capture-${o.id}` });
@@ -93,13 +98,14 @@ export async function syncPaypalOrder(orderId, { capture = true } = {}) {
     const cap = caps.find(x => ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED', 'REVERSED'].includes(x.status));
     if (cap) {
       const amt = toSatang(cap.amount?.value);
-      if (cap.amount?.currency_code !== 'THB' || amt !== order.amount_satang) {
+      if (cap.amount?.currency_code !== ccy(order) || amt !== minorOf(order)) {
         console.error('[paypal] amount mismatch', order.id, cap.amount);
         return order;
       }
       const b = cap.seller_receivable_breakdown || {};
-      const fee = toSatang(b.paypal_fee?.value);
-      const net = toSatang(b.net_amount?.value);
+      // ค่าธรรมเนียม/ยอดสุทธิ เป็นสกุลของออเดอร์ แปลงเป็นสตางค์ตามสัดส่วนราคา (ระบบรายได้นับเป็นบาท)
+      const fee = toOrderSatang(order, toSatang(b.paypal_fee?.value));
+      const net = toOrderSatang(order, toSatang(b.net_amount?.value));
       let cur = order;
       if (order.status !== 'paid') {
         await c.query(`UPDATE orders SET paypal_capture_id=$2 WHERE id=$1`, [order.id, cap.id]);
@@ -110,8 +116,8 @@ export async function syncPaypalOrder(orderId, { capture = true } = {}) {
       }
       // ยอดคืนเงิน: รวม refund ที่สำเร็จ; ถ้าถูกเรียกเงินคืน (REVERSED) ถือว่าคืนทั้งหมด
       const refunded = cap.status === 'REVERSED' ? order.amount_satang
-        : (unit.payments?.refunds || []).filter(r => r.status === 'COMPLETED' && r.amount?.currency_code === 'THB')
-          .reduce((s, r) => s + (toSatang(r.amount.value) || 0), 0);
+        : Math.min(order.amount_satang, toOrderSatang(order, (unit.payments?.refunds || []).filter(r => r.status === 'COMPLETED' && r.amount?.currency_code === ccy(order))
+          .reduce((s, r) => s + (toSatang(r.amount.value) || 0), 0)));
       return settleRefund(c, cur, refunded);
     }
     const declined = caps.length && caps.every(x => ['DECLINED', 'FAILED'].includes(x.status));

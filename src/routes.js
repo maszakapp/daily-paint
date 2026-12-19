@@ -14,6 +14,7 @@ import { stripeEnabled, createStripeSession, syncStripeOrder, verifyStripeSignat
 import { applyCharge } from './payments.js';
 import * as storage from './storage.js';
 import { renderLive, renderCanvas, renderPreview, renderMock, bgIndex } from './render.js';
+import { usdCents } from './currency.js';
 import { recordSave, replayData, ERASE } from './replay.js';
 import { rateLimit, loginLocked, loginFailed, loginOk } from './security.js';
 import { START_DAY } from './config.js';
@@ -186,6 +187,8 @@ async function canvasPayload(day, withPixels) {
     // price_satang = ราคาที่จ่ายตอนนี้, regular = ราคาปกติ, launch = ราคาเปิดตัวถึงเวลา launch_ends_at
     price_satang: priceNow(cv), regular_price_satang: cv.price_satang, launch_price_satang: cv.launch_price_satang, launch_hours: config.launchHours,
     commercial_price_satang: commercialPrice(cv),
+    // ราคาดอลลาร์สำหรับเว็บภาษาอังกฤษ (เซ็นต์) จ่ายเป็นดอลลาร์ได้ผ่าน PayPal
+    price_usd_cents: usdCents(priceNow(cv)), regular_usd_cents: usdCents(cv.price_satang), commercial_usd_cents: usdCents(commercialPrice(cv)),
     launch_ends_at: launchEndsMs(cv) > Date.now() ? new Date(launchEndsMs(cv)).toISOString() : null,
     sale_ends_at: cv.sale_ends_at, pixel_count: cv.pixel_count,
     preview_url: cv.preview_key ? `${config.publicUrl}/api/canvases/${cv.day}/preview.png?v=wm3` : null,
@@ -485,9 +488,12 @@ api.post('/canvases/:day/buy', requireAuth, rateLimit({ name: 'buy', max: 10, wi
   if (!saleOpen(cv)) return bad(res, 'ภาพนี้ไม่ได้เปิดขายแล้ว', 409);
   // ราคามาจากฐานข้อมูลเสมอ ไม่รับจากหน้าเว็บ
   const amount = licence === 'commercial' ? commercialPrice(cv) : priceNow(cv);
+  // ดอลลาร์ได้เฉพาะ PayPal (บัตรและพร้อมเพย์เก็บเป็นบาท)
+  const currency = req.body?.currency === 'USD' && method === 'paypal' ? 'USD' : 'THB';
+  const minor = currency === 'USD' ? usdCents(amount) : null;
   const order = (await q(
-    `INSERT INTO orders (day, buyer_id, amount_satang, provider, gateway, test_mode, licence) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-    [day, req.user.id, amount, method, gateway, !!testMode[gateway]?.(), licence])).rows[0];
+    `INSERT INTO orders (day, buyer_id, amount_satang, provider, gateway, test_mode, licence, currency, amount_minor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+    [day, req.user.id, amount, method, gateway, !!testMode[gateway]?.(), licence, currency, minor])).rows[0];
   const failed = async (e, msg = 'สร้างรายการชำระเงินไม่สำเร็จ ลองใหม่อีกครั้ง') => {
     await q(`UPDATE orders SET status='failed' WHERE id=$1`, [order.id]);
     console.error(e?.omise || e?.paypal || e);
@@ -506,7 +512,7 @@ api.post('/canvases/:day/buy', requireAuth, rateLimit({ name: 'buy', max: 10, wi
     let pp;
     try { pp = await createPaypalOrder(order, config.publicUrl); } catch (e) { return failed(e); }
     await q(`UPDATE orders SET paypal_order_id=$2 WHERE id=$1`, [order.id, pp.paypalOrderId]);
-    return res.json({ order_id: order.id, amount_satang: order.amount_satang, approve_url: pp.approveUrl });
+    return res.json({ order_id: order.id, amount_satang: order.amount_satang, currency: order.currency, amount_minor: order.amount_minor, approve_url: pp.approveUrl });
   }
 
   if (method === 'card') {

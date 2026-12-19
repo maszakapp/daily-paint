@@ -65,8 +65,9 @@ test('จ่ายด้วยบัตรและ PayPal', { skip: !DB && 'ไ
         ppCalls.capture++;
         const v = o.purchase_units[0].amount.value;
         o.status = 'COMPLETED';
-        o.purchase_units[0].payments.captures = [{ id: 'CAP' + o.id, status: 'COMPLETED', amount: { currency_code: 'THB', value: v },
-          seller_receivable_breakdown: { gross_amount: { currency_code: 'THB', value: v }, paypal_fee: { currency_code: 'THB', value: '2.30' }, net_amount: { currency_code: 'THB', value: (Number(v) - 2.3).toFixed(2) } } }];
+        const cc = o.purchase_units[0].amount.currency_code, fee = cc === 'THB' ? '2.30' : '0.20';
+        o.purchase_units[0].payments.captures = [{ id: 'CAP' + o.id, status: 'COMPLETED', amount: { currency_code: cc, value: v },
+          seller_receivable_breakdown: { gross_amount: { currency_code: cc, value: v }, paypal_fee: { currency_code: cc, value: fee }, net_amount: { currency_code: cc, value: (Number(v) - Number(fee)).toFixed(2) } } }];
         return json(o, 201);
       }
       const get = u.pathname.match(/^\/v2\/checkout\/orders\/([A-Z0-9]+)$/);
@@ -199,6 +200,29 @@ test('จ่ายด้วยบัตรและ PayPal', { skip: !DB && 'ไ
       assert.equal((await ppWebhook({ ...ev, id: 'WH-EV-2' })).status, 200);
       assert.equal(await balance(painter.token), before - earned);
       assert.equal((await pool.query(`SELECT refunded_satang FROM orders WHERE id=$1`, [ppOrderOurs])).rows[0].refunded_satang, price);
+    });
+
+    await t.test('PayPal ดอลลาร์ (เว็บภาษาอังกฤษ): เก็บ USD ตามราคาดอลลาร์ รายได้ยังนับเป็นบาท', async () => {
+      const { usdCents } = await import('../src/currency.js');
+      const usBuyer = await reg('usbuyer@x.th');
+      const cv = (await call('/api/canvases')).data.find(c => c.day === day);
+      assert.equal(cv.price_usd_cents, usdCents(cv.price_satang));
+      const r = await call(`/api/canvases/${day}/buy`, { method: 'POST', token: usBuyer.token, body: { method: 'paypal', currency: 'USD' } });
+      assert.equal(r.status, 200);
+      assert.deepEqual([r.data.currency, r.data.amount_minor], ['USD', usdCents(r.data.amount_satang)]);
+      const id = (await pool.query(`SELECT paypal_order_id FROM orders WHERE id=$1`, [r.data.order_id])).rows[0].paypal_order_id;
+      const amt = ppOrders.get(id).purchase_units[0].amount;
+      assert.deepEqual([amt.currency_code, amt.value], ['USD', (r.data.amount_minor / 100).toFixed(2)]);
+      ppOrders.get(id).status = 'APPROVED';
+      await call(`/api/payments/paypal/return?order=${r.data.order_id}&token=${id}&PayerID=X`);
+      const o = (await pool.query(`SELECT * FROM orders WHERE id=$1`, [r.data.order_id])).rows[0];
+      assert.equal(o.status, 'paid');
+      const fee = Math.round(20 * o.amount_satang / o.amount_minor);
+      assert.deepEqual([o.currency, o.fee_satang, o.net_satang], ['USD', fee, o.amount_satang - fee]);
+      // พร้อมเพย์ขอ USD มาก็ยังเก็บเป็นบาท
+      const pp = await call(`/api/canvases/${day}/buy`, { method: 'POST', token: usBuyer.token, body: { method: 'promptpay', currency: 'USD' } });
+      const po = (await pool.query(`SELECT currency, amount_minor FROM orders WHERE id=$1`, [pp.data.order_id])).rows[0];
+      assert.deepEqual([po.currency, po.amount_minor], ['THB', null]);
     });
 
     await t.test('PayPal: ยืนยันแล้วแต่ไม่กลับมาที่เว็บ → รอบเช็กอัตโนมัติ capture ให้', async () => {
