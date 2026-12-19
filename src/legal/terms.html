@@ -20,14 +20,14 @@
 
   <h2>4. การซื้อภาพ</h2>
   <ul>
-    <li>ราคาแสดงเป็นเงินบาทก่อนจ่ายเสมอ จ่ายได้ด้วย PromptPay หรือบัตรผ่าน Omise หรือด้วย PayPal ถ้า PayPal แปลงสกุลเงินให้ อัตราและค่าธรรมเนียมเป็นของ PayPal</li>
+    <li>ราคาแสดงเป็นเงินบาทก่อนจ่ายเสมอ จ่ายได้ด้วย PromptPay หรือบัตรผ่าน Omise หรือ Stripe หรือด้วย PayPal ถ้า PayPal แปลงสกุลเงินให้ อัตราและค่าธรรมเนียมเป็นของ PayPal</li>
     <li>เมื่อจ่ายสำเร็จ คุณได้ไฟล์ PNG ขนาด 2048×2048 พร้อมเลขฉบับ ดาวน์โหลดได้จากหน้าคลังภาพของฉัน</li>
     <li>ถ้ามีปัญหากับการซื้อ อีเมลมาที่ {{CONTACT}} ถ้าคืนเงินแล้ว ภาพนั้นจะดาวน์โหลดไม่ได้อีก</li>
   </ul>
 
   <h2>5. รายได้ของนักวาด</h2>
   <ul>
-    <li>นักวาดได้ {{PAINTER_SHARE}}% ของยอดสุทธิหลังหักค่าธรรมเนียมของผู้ให้บริการจ่ายเงิน (Omise หรือ PayPal) แบ่งตามสัดส่วนพิกเซลตอนเที่ยงคืน ปัดเศษลงเป็นสตางค์ เศษที่เหลือเป็นของเว็บ</li>
+    <li>นักวาดได้ {{PAINTER_SHARE}}% ของยอดสุทธิหลังหักค่าธรรมเนียมของผู้ให้บริการจ่ายเงิน (Omise, Stripe หรือ PayPal) แบ่งตามสัดส่วนพิกเซลตอนเที่ยงคืน ปัดเศษลงเป็นสตางค์ เศษที่เหลือเป็นของเว็บ</li>
     <li>ถอนเงินได้เมื่อยอดถึง {{MIN_PAYOUT}} บาท ผู้ดูแลโอนเข้า PromptPay ที่คุณตั้งไว้</li>
     <li>ถ้าผู้ซื้อได้เงินคืน รายได้จากภาพนั้นจะถูกหักคืนตามสัดส่วน</li>
   </ul>
@@ -61,14 +61,14 @@
 
   <h2>4. Buying a picture</h2>
   <ul>
-    <li>The price is always shown in Thai baht before you pay. You can pay by PromptPay or card through Omise, or with PayPal. If PayPal converts the currency, its rate and fees apply.</li>
+    <li>The price is always shown in Thai baht before you pay. You can pay by PromptPay or card through Omise or Stripe, or with PayPal. If PayPal converts the currency, its rate and fees apply.</li>
     <li>Once paid, you get a 2048×2048 PNG file with an edition number, downloadable from My library.</li>
     <li>For any problem with a purchase, email {{CONTACT}}. Once a purchase is refunded, its picture can no longer be downloaded.</li>
   </ul>
 
   <h2>5. Painter earnings</h2>
   <ul>
-    <li>Painters receive {{PAINTER_SHARE}}% of the net amount after the payment provider's fees (Omise or PayPal), split by each painter's share of pixels at midnight and rounded down to the satang. The remainder goes to the site.</li>
+    <li>Painters receive {{PAINTER_SHARE}}% of the net amount after the payment provider's fees (Omise, Stripe or PayPal), split by each painter's share of pixels at midnight and rounded down to the satang. The remainder goes to the site.</li>
     <li>You can withdraw once your balance reaches {{MIN_PAYOUT}} THB. An admin transfers it to the PromptPay number you set.</li>
     <li>If a buyer is refunded, the earnings from that picture are deducted in proportion.</li>
   </ul>

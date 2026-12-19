@@ -153,6 +153,13 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS paypal_order_id TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS paypal_capture_id TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS orders_paypal_order ON orders(paypal_order_id) WHERE paypal_order_id IS NOT NULL;
 
+-- ผู้ให้บริการที่รับเงินจริง: omise / stripe / paypal (แถวเก่าที่ว่าง = omise)
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS gateway TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_session_id TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_payment_intent TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS orders_stripe_session ON orders(stripe_session_id) WHERE stripe_session_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS orders_stripe_pi ON orders(stripe_payment_intent) WHERE stripe_payment_intent IS NOT NULL;
+
 -- รุ่นของโทเคนล็อกอิน: เพิ่มเลขเมื่อเปลี่ยนรหัสผ่าน โทเคนเก่าทุกอันจะใช้ไม่ได้ทันที
 ALTER TABLE users ADD COLUMN IF NOT EXISTS token_ver INTEGER NOT NULL DEFAULT 0;
 

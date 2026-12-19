@@ -10,6 +10,7 @@ import { ensureCanvas, previewKey } from './jobs.js';
 import { randomPalette } from './random.js';
 import { createPromptPayCharge, createCardCharge, retrieveCharge, verifyWebhookSignature } from './omise.js';
 import { paypalEnabled, createPaypalOrder, syncPaypalOrder, verifyPaypalWebhook, orderForPaypalEvent } from './paypal.js';
+import { stripeEnabled, createStripeSession, syncStripeOrder, verifyStripeSignature, orderForStripeEvent } from './stripe.js';
 import { applyCharge } from './payments.js';
 import * as storage from './storage.js';
 import { renderLive, renderCanvas, renderPreview } from './render.js';
@@ -301,12 +302,22 @@ async function canvasImage(day, kind) {
 
 // ---------- ร้านค้า ----------
 // ช่องทางจ่ายที่เปิดอยู่ (ตามค่าที่ตั้งไว้บนเซิร์ฟเวอร์) หน้าเว็บใช้ซ่อน/แสดงตัวเลือก
-const methods = () => ({
-  promptpay: !!config.omiseSecretKey,
-  card: !!(config.omiseSecretKey && config.omisePublicKey),
-  paypal: paypalEnabled(),
+// แต่ละช่องทางใช้ผู้ให้บริการไหน: ตามที่ตั้งใน CARD_PROVIDER / PROMPTPAY_PROVIDER ถ้าตัวนั้นพร้อม ไม่อย่างนั้นใช้ตัวที่พร้อม
+// (ถ้ามีทั้ง Omise และ Stripe หน้าเว็บจะแสดงบัตรและ PromptPay อย่างละปุ่มเดียว ไม่ซ้ำ)
+const pick = (pref, avail, order) => (avail[pref] ? pref : order.find(g => avail[g]) || null);
+export function gateways() {
+  const stripe = stripeEnabled();
+  return {
+    card: pick(config.cardProvider, { stripe, omise: !!(config.omiseSecretKey && config.omisePublicKey) }, ['stripe', 'omise']),
+    promptpay: pick(config.promptpayProvider, { omise: !!config.omiseSecretKey, stripe }, ['omise', 'stripe']),
+    paypal: paypalEnabled() ? 'paypal' : null,
+  };
+}
+const methods = () => { const g = gateways(); return { promptpay: !!g.promptpay, card: !!g.card, paypal: !!g.paypal }; };
+api.get('/payments/config', (req, res) => {
+  const g = gateways();
+  res.json({ ...methods(), card_gateway: g.card, promptpay_gateway: g.promptpay, omise_public_key: g.card === 'omise' ? config.omisePublicKey : null });
 });
-api.get('/payments/config', (req, res) => res.json({ ...methods(), omise_public_key: methods().card ? config.omisePublicKey : null }));
 
 // ลิงก์ 3-D Secure ต้องเป็น https บนโดเมนของ Omise เท่านั้น (กันพาผู้ซื้อไปที่อื่น)
 const okAuthorizeUri = u => { try { const x = new URL(u); return x.protocol === 'https:' && (x.hostname === 'omise.co' || x.hostname.endsWith('.omise.co')); } catch { return false; } };
@@ -316,18 +327,27 @@ api.post('/canvases/:day/buy', requireAuth, rateLimit({ name: 'buy', max: 10, wi
   if (!isDay(day)) return bad(res, 'วันที่ไม่ถูกต้อง');
   const method = req.body?.method === undefined ? 'promptpay' : String(req.body.method);
   if (!['promptpay', 'card', 'paypal'].includes(method) || !methods()[method]) return bad(res, 'ช่องทางจ่ายนี้ยังไม่เปิดใช้');
-  const token = method === 'card' ? String(req.body?.token || '') : null;
-  if (method === 'card' && !/^tokn_[A-Za-z0-9_]+$/.test(token)) return bad(res, 'ข้อมูลบัตรไม่ถูกต้อง');
+  const gateway = gateways()[method];
+  const token = method === 'card' && gateway === 'omise' ? String(req.body?.token || '') : null;
+  if (token !== null && !/^tokn_[A-Za-z0-9_]+$/.test(token)) return bad(res, 'ข้อมูลบัตรไม่ถูกต้อง');
   const cv = (await q(`SELECT * FROM canvases WHERE day=$1`, [day])).rows[0];
   if (!cv || cv.status !== 'on_sale' || new Date(cv.sale_ends_at) < new Date()) return bad(res, 'ภาพนี้ไม่ได้เปิดขายแล้ว', 409);
   // ราคามาจากฐานข้อมูลเสมอ ไม่รับจากหน้าเว็บ
   const order = (await q(
-    `INSERT INTO orders (day, buyer_id, amount_satang, provider) VALUES ($1,$2,$3,$4) RETURNING *`, [day, req.user.id, cv.price_satang, method])).rows[0];
+    `INSERT INTO orders (day, buyer_id, amount_satang, provider, gateway) VALUES ($1,$2,$3,$4,$5) RETURNING *`, [day, req.user.id, cv.price_satang, method, gateway])).rows[0];
   const failed = async (e, msg = 'สร้างรายการชำระเงินไม่สำเร็จ ลองใหม่อีกครั้ง') => {
     await q(`UPDATE orders SET status='failed' WHERE id=$1`, [order.id]);
     console.error(e?.omise || e?.paypal || e);
     return bad(res, msg, 502);
   };
+
+  // Stripe (บัตร หรือ PromptPay): พาผู้ซื้อไปหน้าจ่ายของ Stripe
+  if (gateway === 'stripe') {
+    let s;
+    try { s = await createStripeSession(order, method, config.publicUrl); } catch (e) { return failed(e); }
+    await q(`UPDATE orders SET stripe_session_id=$2 WHERE id=$1`, [order.id, s.sessionId]);
+    return res.json({ order_id: order.id, amount_satang: order.amount_satang, checkout_url: s.url });
+  }
 
   if (method === 'paypal') {
     let pp;
@@ -369,8 +389,23 @@ const isUuid = s => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 api.get('/payments/omise/return', rateLimit({ name: 'payret', max: 30, windowMs: 60e3 }), wrap(async (req, res) => {
   const id = String(req.query.order || '');
   if (!isUuid(id)) return res.redirect(302, '/#shop');
-  const o = (await q(`SELECT omise_charge_id FROM orders WHERE id=$1 AND provider='card'`, [id])).rows[0];
+  const o = (await q(`SELECT omise_charge_id FROM orders WHERE id=$1 AND provider='card' AND gateway IS DISTINCT FROM 'stripe'`, [id])).rows[0];
   if (o?.omise_charge_id) { try { await applyCharge(await retrieveCharge(o.omise_charge_id)); } catch (e) { console.error(e.omise || e); } }
+  res.redirect(302, `/#paid=${id}`);
+}));
+api.get('/payments/stripe/return', rateLimit({ name: 'payret', max: 30, windowMs: 60e3 }), wrap(async (req, res) => {
+  const id = String(req.query.order || '');
+  if (!isUuid(id)) return res.redirect(302, '/#shop');
+  const o = (await q(`SELECT stripe_session_id FROM orders WHERE id=$1 AND gateway='stripe'`, [id])).rows[0];
+  if (!o) return res.redirect(302, '/#shop');
+  if (req.query.cancel) {
+    await q(`UPDATE orders SET status='failed' WHERE id=$1 AND status='pending'`, [id]);
+    return res.redirect(302, `/#paid=${id}`);
+  }
+  // Stripe ใส่เลข session มาใน session_id: ต้องตรงกับที่เราเก็บไว้
+  if (String(req.query.session_id || '') === o.stripe_session_id) {
+    try { await syncStripeOrder(id); } catch (e) { console.error('[stripe]', e.stripe?.code || e.message); }
+  }
   res.redirect(302, `/#paid=${id}`);
 }));
 api.get('/payments/paypal/return', rateLimit({ name: 'payret', max: 30, windowMs: 60e3 }), wrap(async (req, res) => {
@@ -394,11 +429,13 @@ api.get('/orders/:id', requireAuth, rateLimit({ name: 'order', max: 60, windowMs
   let o = (await q(`SELECT * FROM orders WHERE id::text=$1 AND buyer_id=$2`, [req.params.id, req.user.id])).rows[0];
   if (!o) return bad(res, 'ไม่พบคำสั่งซื้อ', 404);
   // เช็กกับ Omise ไม่เกิน 1 ครั้งต่อ 10 วินาทีต่อออเดอร์ (จองช่วงเวลาไว้ก่อน กันคำขอพร้อมกันยิงซ้ำ)
-  const claim = o.status === 'pending' && (o.omise_charge_id || o.paypal_order_id) && Date.now() - new Date(o.created_at) > 5000
+  const claim = o.status === 'pending' && (o.omise_charge_id || o.paypal_order_id || o.stripe_session_id) && Date.now() - new Date(o.created_at) > 5000
     && (await q(`UPDATE orders SET checked_at=now() WHERE id=$1 AND (checked_at IS NULL OR checked_at < now() - interval '10 seconds') RETURNING id`, [o.id])).rowCount;
   if (claim) {
     try {
-      o = (o.provider === 'paypal' ? await syncPaypalOrder(o.id) : await applyCharge(await retrieveCharge(o.omise_charge_id))) || o;
+      o = (o.gateway === 'stripe' ? await syncStripeOrder(o.id)
+        : o.provider === 'paypal' ? await syncPaypalOrder(o.id)
+        : await applyCharge(await retrieveCharge(o.omise_charge_id))) || o;
     } catch (e) { console.error(e.omise || e.paypal || e); }
   }
   res.json({ id: o.id, day: o.day, status: o.status, edition_no: o.edition_no });
@@ -579,6 +616,29 @@ webhook.post('/api/webhooks/paypal', express.raw({ type: '*/*', limit: '1mb' }),
       if (id) await syncPaypalOrder(id);
     } catch (e) {
       await q(`DELETE FROM webhook_events WHERE id=$1`, [key]); // ให้ PayPal ส่งซ้ำแล้วประมวลผลใหม่ได้
+      throw e;
+    }
+  }
+  res.status(200).end();
+}));
+
+// ---------- Webhook จาก Stripe ----------
+// ตรวจลายเซ็นด้วย STRIPE_WEBHOOK_SECRET แล้วอ่านสถานะจริงจาก Stripe อีกรอบ
+webhook.post('/api/webhooks/stripe', express.raw({ type: '*/*', limit: '1mb' }), wrap(async (req, res) => {
+  if (!stripeEnabled()) return res.status(404).end();
+  const raw = req.body instanceof Buffer ? req.body : Buffer.from('');
+  if (!verifyStripeSignature(raw, req.get('Stripe-Signature'))) return res.status(400).end();
+  let ev;
+  try { ev = JSON.parse(raw.toString('utf8')); } catch { return res.status(400).end(); }
+  if (ev?.object !== 'event' || !ev.id) return res.status(200).end();
+  const key = 'stripe:' + ev.id;
+  const fresh = (await q(`INSERT INTO webhook_events (id, type) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING id`, [key, String(ev.type || '')])).rowCount;
+  if (fresh && /^(checkout\.session\.|payment_intent\.|charge\.)/.test(String(ev.type || ''))) {
+    try {
+      const id = await orderForStripeEvent(ev);
+      if (id) await syncStripeOrder(id);
+    } catch (e) {
+      await q(`DELETE FROM webhook_events WHERE id=$1`, [key]); // ให้ Stripe ส่งซ้ำแล้วประมวลผลใหม่ได้
       throw e;
     }
   }
