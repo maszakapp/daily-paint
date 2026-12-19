@@ -11,10 +11,12 @@ test('ภาพในร้านกันเซฟง่ายๆ ไว้', a
   const shop = app.slice(app.indexOf('async function showShop'), app.indexOf('function protImg'));
   assert.ok(shop.includes('protImg(c)'));
   assert.ok(!/<img[^>]*preview_url/.test(shop), 'ร้านต้องไม่ใช้ <img> กับภาพตัวอย่าง');
-  assert.match(app, /\['contextmenu', 'dragstart'\]/);
+  assert.match(app, /\['contextmenu', 'dragstart', 'selectstart'\]/);
+  assert.match(app, /'pagehide'/);
+  assert.ok(!/data-src/.test(shop + app.slice(app.indexOf('function protImg'), app.indexOf('async function paintProt'))), 'ไม่มีที่อยู่ภาพใน HTML');
   assert.match(app, /visibilitychange/);
   assert.match(app, /PrintScreen/);
-  assert.match(css, /canvas\.prot\{[^}]*-webkit-touch-callout:none/);
+  assert.match(css, /canvas\.prot\{[^}]*-webkit-touch-callout:none[^}]*user-select:none/);
   assert.match(css, /body\.shield canvas\.prot\{filter:blur/);
   assert.match(css, /@media print\{canvas\.prot\{visibility:hidden\}\}/);
   // หน้าวาดและคลังภาพของคนที่ซื้อแล้วไม่ถูกแตะ

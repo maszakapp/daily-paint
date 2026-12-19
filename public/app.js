@@ -743,33 +743,41 @@ async function showShop() {
 // ===== กันเซฟภาพในร้าน (ทำได้แค่ทำให้ยากขึ้น เบราว์เซอร์กันการแคปหน้าจอไม่ได้จริง) =====
 // ภาพที่ยังไม่ได้ซื้อแสดงบน <canvas> ไม่ใช่ <img> จึงไม่มีเมนู "บันทึกรูปภาพ" ให้กด
 // ภาพนี้เป็นภาพตัวอย่าง 512 พิกเซลที่มีลายน้ำอยู่แล้ว ไฟล์ 2048 ได้เฉพาะคนที่ซื้อ
+// ที่อยู่ภาพไม่อยู่ในหน้าเว็บ (เก็บแค่รหัสแคนวาส แล้วโหลดผ่านสคริปต์)
 function protImg(c) {
-  return `<canvas class="prot" width="512" height="512" role="img" aria-label="DAY ${Number(c.number)} · ${esc(themeOf(c))}" data-src="${esc(c.preview_url || '')}"></canvas>`;
+  return `<canvas class="prot" width="512" height="512" role="img" aria-label="DAY ${Number(c.number)} · ${esc(themeOf(c))}" ${c.preview_url ? `data-day="${esc(c.day)}"` : ''}></canvas>`;
 }
 const protIO = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => {
   if (e.isIntersecting) { protIO.unobserve(e.target); paintProt(e.target); }
 }), { rootMargin: '200px' }) : null;
 function drawProtected(root) {
-  root.querySelectorAll('canvas.prot[data-src]').forEach(el => (protIO ? protIO.observe(el) : paintProt(el)));
+  root.querySelectorAll('canvas.prot[data-day]').forEach(el => (protIO ? protIO.observe(el) : paintProt(el)));
 }
 async function paintProt(el) {
-  const src = el.dataset.src; if (!src) return;
+  const day = el.dataset.day; if (!day) return;
   try {
-    const blob = await (await fetch(src)).blob();
+    const blob = await (await fetch(`/api/canvases/${encodeURIComponent(day)}/preview.png`)).blob();
     const bmp = await createImageBitmap(blob);
     const g = el.getContext('2d'); g.imageSmoothingEnabled = false;
     g.drawImage(bmp, 0, 0, el.width, el.height);
-    el.removeAttribute('data-src');
+    el.removeAttribute('data-day');
   } catch { /* โหลดไม่ได้ก็เว้นว่างไว้ */ }
 }
-// คลิกขวา ลากภาพ และกดค้างบนมือถือ
-for (const ev of ['contextmenu', 'dragstart']) document.addEventListener(ev, e => { if (e.target.closest?.('.prot')) e.preventDefault(); });
+// คลิกขวา ลากภาพ เลือกข้อความ และกดค้างบนมือถือ (Android เปิดเมนูผ่าน contextmenu, iOS ปิดด้วย CSS)
+for (const ev of ['contextmenu', 'dragstart', 'selectstart']) document.addEventListener(ev, e => { if (e.target.closest?.('.prot')) e.preventDefault(); });
+// กดค้างนานบนภาพ (iOS ที่ยังขึ้นแว่นขยาย/เมนู): ยกเลิกการกดค้างเมื่อเกิน 400 มิลลิวินาที แต่ยังเลื่อนหน้าได้
+let lpT;
+document.addEventListener('touchstart', e => { if (e.target.closest?.('.prot')) { clearTimeout(lpT); lpT = setTimeout(() => shield(true, 800), 400); } }, { passive: true });
+for (const ev of ['touchend', 'touchmove', 'touchcancel']) document.addEventListener(ev, () => clearTimeout(lpT), { passive: true });
 // เบลอภาพเมื่อหน้าเว็บไม่ได้อยู่ข้างหน้า (สลับแอป, เปิดเครื่องมือแคปบางตัว) หรือกดปุ่ม PrintScreen
 let shieldT;
 const shield = (on, ms) => { clearTimeout(shieldT); document.body.classList.toggle('shield', on); if (on && ms) shieldT = setTimeout(() => shield(false), ms); };
 addEventListener('blur', () => shield(true));
 addEventListener('focus', () => shield(false));
+// สลับแอปบนมือถือ: เบลอก่อนเบราว์เซอร์ถ่ายภาพหน้าจอย่อสำหรับหน้าสลับแอป
 document.addEventListener('visibilitychange', () => shield(document.hidden));
+addEventListener('pagehide', () => shield(true));
+addEventListener('pageshow', () => shield(document.hidden));
 addEventListener('keyup', e => { if (e.key === 'PrintScreen') shield(true, 1500); });
 addEventListener('keydown', e => { if (e.key === 'PrintScreen') shield(true, 1500); });
 
