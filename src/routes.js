@@ -309,6 +309,34 @@ api.get('/aseprite/day', wrap(async (req, res) => {
   res.type('text/plain; charset=utf-8').send([cv.day, dayNumber(cv.day), cv.theme_en ? `${cv.theme} / ${cv.theme_en}` : cv.theme, ...cv.palette].join('\n') + '\n');
 }));
 
+// ส่งออกจานสีของวัน (ไม่ต้องล็อกอิน) ไปใช้ในโปรแกรมอื่น
+// .hex = แบบ Lospec บรรทัดละสี, .gpl = GIMP/Aseprite/Krita, .png = แถบสี N×1 (ขยายได้ด้วย ?scale=)
+// เฉพาะวันนี้และวันที่ผ่านมา (จานสีของพรุ่งนี้ผู้ดูแลยังสุ่มใหม่ได้)
+api.get('/canvases/:day/palette.:ext', rateLimit({ name: 'palette', max: 60, windowMs: 60e3 }), wrap(async (req, res) => {
+  const { day, ext } = req.params;
+  if (!isDay(day) || !['hex', 'gpl', 'png'].includes(ext)) return bad(res, 'ไม่พบไฟล์', 404);
+  if (day < START_DAY || day > dayKey()) return bad(res, 'ไม่มีแคนวาสของวันนั้น', 404);
+  const cv = (await q(`SELECT day, theme, theme_en, palette FROM canvases WHERE day=$1`, [day])).rows[0];
+  if (!cv) return bad(res, 'ไม่มีแคนวาสของวันนั้น', 404);
+  const n = dayNumber(cv.day), name = `dailypaint-day-${n}`;
+  const rgb = cv.palette.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+  res.set('Cache-Control', 'public, max-age=300').attachment(`${name}.${ext}`);
+  if (ext === 'hex') return res.type('text/plain; charset=utf-8').send(cv.palette.map(h => h.slice(1).toLowerCase()).join('\n') + '\n');
+  if (ext === 'gpl') {
+    // ชื่อธีมใช้แค่ตัวอักษรที่ไม่ทำให้ไฟล์เสีย (ไม่มีขึ้นบรรทัดใหม่)
+    const title = `Daily Paint DAY ${n}${cv.theme_en ? ' - ' + cv.theme_en.replace(/[\r\n]/g, ' ') : ''}`;
+    const lines = ['GIMP Palette', `Name: ${title}`, `Columns: ${rgb.length}`, '#',
+      ...rgb.map(([r, g, b], i) => `${String(r).padStart(3)} ${String(g).padStart(3)} ${String(b).padStart(3)}\t${cv.palette[i].toLowerCase()}`)];
+    return res.type('text/plain; charset=utf-8').send(lines.join('\n') + '\n');
+  }
+  const scale = Math.min(64, Math.max(1, Math.floor(Number(req.query.scale)) || 1));
+  const raw = Buffer.alloc(rgb.length * 3);
+  rgb.forEach(([r, g, b], i) => raw.set([r, g, b], i * 3));
+  const png = await sharp(raw, { raw: { width: rgb.length, height: 1, channels: 3 } })
+    .resize(rgb.length * scale, scale, { kernel: 'nearest' }).png().toBuffer();
+  res.type('png').send(png);
+}));
+
 // ภาพแคนวาสที่กำลังวาด 1:1 พื้นโปร่งใส (เฉพาะแคนวาสที่ยังเปิดอยู่ วันที่ปิดแล้วเป็นภาพที่ขาย ต้องซื้อ)
 api.get('/canvases/:day/live.png', rateLimit({ name: 'live', max: 60, windowMs: 60e3 }), wrap(async (req, res) => {
   if (!isDay(req.params.day)) return bad(res, 'วันที่ไม่ถูกต้อง');
