@@ -5,34 +5,48 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>เพ้นท์รวมรายวัน</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;800&family=Silkscreen&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;700;900&family=Kanit:wght@300;400;600;800&family=Silkscreen&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header class="top">
-  <div class="wrap nav">
-    <a href="#paint" class="logo">เพ้นท์รวม<span class="px">DAILY</span></a>
-    <nav>
+  <div class="bar">
+    <a href="#paint" class="logo" aria-label="Daily Paint"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>เพ้นท์รวม</b></a>
+    <nav class="seg">
       <a href="#paint" data-r="paint" data-i18n="nav.paint">วาด</a>
       <a href="#shop" data-r="shop" data-i18n="nav.shop">ร้านภาพ</a>
       <a href="#library" data-r="library" data-i18n="nav.library">คลังภาพของฉัน</a>
       <a href="#earnings" data-r="earnings" class="painter-only" data-i18n="nav.earnings">รายได้</a>
       <a href="#admin" data-r="admin" class="admin-only" data-i18n="nav.admin">ผู้ดูแล</a>
     </nav>
-    <span class="langs"><button data-lang="th" class="small">TH</button><button data-lang="en" class="small">EN</button></span>
-    <button id="authBtn" class="small">เข้าสู่ระบบ</button>
+    <div class="right">
+      <span class="langs"><button data-lang="th">TH</button><button data-lang="en">EN</button></span>
+      <button id="authBtn" class="ghost">เข้าสู่ระบบ</button>
+    </div>
   </div>
 </header>
-<div class="wrap"><div id="toast" role="status"></div></div>
+<div id="toast" role="status"></div>
 
 <!-- ============ หน้าวาด ============ -->
-<section id="v-paint" class="view wrap">
-  <div class="hero">
-    <div><span class="chip px" id="dayNo">DAY –</span><h1 id="themeH" data-i18n="paint.loading">กำลังโหลด…</h1></div>
-    <div class="cd"><span class="mute" data-i18n="paint.closesIn">แคนวาสปิดในอีก</span><b id="cd" class="px">--:--:--</b></div>
-  </div>
-  <div class="paint-grid">
-    <div class="card">
+<section id="v-paint" class="view">
+  <div class="studio">
+    <aside class="rail" role="toolbar">
+      <button data-tool="brush" class="on" data-i18n-title="tool.brushT" data-i18n-aria="tool.brush"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20c2 0 4-1 4-3a2 2 0 0 0-4 0"/><path d="M8 17 19 6a2 2 0 0 0-3-3L5 14"/></svg></button>
+      <button data-tool="erase" data-i18n-title="tool.eraseT" data-i18n-aria="tool.erase"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20h13"/><path d="M4 15 14 5l6 6-9 9H8z"/><path d="m9 10 6 6"/></svg></button>
+      <button data-tool="pick" data-i18n-title="tool.pickT" data-i18n-aria="tool.pick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 4 6 6-3 3-6-6z"/><path d="M11 7 4 14v4h4l7-7"/></svg></button>
+      <button data-tool="move" data-i18n-title="tool.moveT" data-i18n-aria="tool.move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></button>
+      <span class="sep"></span>
+      <button id="undo" data-i18n-title="tool.undoT" data-i18n-aria="tool.undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+      <button id="redo" data-i18n-title="tool.redoT" data-i18n-aria="tool.redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+      <button id="clearPending" data-i18n-title="tool.clearT" data-i18n-aria="tool.clear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+      <span class="sep"></span>
+      <button id="zIn" data-i18n-title="tool.zIn" data-i18n-aria="tool.zIn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M8 11h6M11 8v6"/></svg></button>
+      <span id="zLbl" class="zl">fit</span>
+      <button id="zOut" data-i18n-title="tool.zOut" data-i18n-aria="tool.zOut"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M8 11h6"/></svg></button>
+      <button id="gridB" data-i18n-title="tool.gridT" data-i18n-aria="tool.grid"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16"/></svg></button>
+    </aside>
+
+    <div class="stagewrap">
       <div id="stage">
         <div id="inner">
           <canvas id="cv" width="256" height="256"></canvas>
@@ -40,64 +54,55 @@
           <div id="grid"></div>
         </div>
       </div>
-      <div id="hover" class="mute" data-i18n="paint.hoverHint">ชี้ที่แคนวาสเพื่อดูว่าใครวาด</div>
+      <div class="dock">
+        <div id="pal" class="pal" role="radiogroup" data-i18n-aria="paint.palette"></div>
+        <span class="sep"></span>
+        <div class="sizes" data-i18n-title="tool.size">
+          <button data-size="1" class="on" aria-label="1px"><i style="--s:4px"></i></button><button data-size="2" aria-label="2px"><i style="--s:7px"></i></button><button data-size="3" aria-label="3px"><i style="--s:10px"></i></button><button data-size="4" aria-label="4px"><i style="--s:13px"></i></button>
+        </div>
+      </div>
+      <div id="hover" class="hint" data-i18n="paint.hoverHint">ชี้ที่แคนวาสเพื่อดูว่าใครวาด</div>
     </div>
-    <div class="tools card">
-      <div class="tgroup" role="toolbar" >
-        <button data-tool="brush" class="on" data-i18n-title="tool.brushT" data-i18n="tool.brush">พู่กัน</button>
-        <button data-tool="erase" data-i18n-title="tool.eraseT" data-i18n="tool.erase">ยางลบ</button>
-        <button data-tool="pick" data-i18n-title="tool.pickT" data-i18n="tool.pick">ดูดสี</button>
-        <button data-tool="move" data-i18n-title="tool.moveT" data-i18n="tool.move">เลื่อน</button>
+
+    <aside class="info">
+      <div class="dayno"><span id="dayNo">DAY –</span></div>
+      <h1 id="themeH" data-i18n="paint.loading">กำลังโหลด…</h1>
+      <div class="cdbox"><span class="lbl" data-i18n="paint.closesIn">แคนวาสปิดในอีก</span><div id="cd" class="flip"></div></div>
+      <div class="quota">
+        <div class="qhead"><span><b id="used">0</b><small>/<span id="limit">–</span></small></span><span class="lbl" data-i18n="paint.pxToday">พิกเซลวันนี้</span></div>
+        <div id="meter" class="cells" aria-hidden="true"></div>
+        <div class="lbl" id="pendingTx" data-i18n="paint.noChanges">ยังไม่มีการเปลี่ยนแปลง</div>
       </div>
-      <div class="tgroup">
-        <span class="mute" data-i18n="tool.size">ขนาดหัวแปรง</span>
-        <button data-size="1" class="on">1</button><button data-size="2">2</button><button data-size="3">3</button><button data-size="4">4</button>
-      </div>
-      <div id="pal" class="pal" role="radiogroup" data-i18n-aria="paint.palette"></div>
-      <div class="tgroup">
-        <button id="undo" data-i18n-title="tool.undoT" data-i18n="tool.undo">↶ ย้อน</button>
-        <button id="redo" data-i18n-title="tool.redoT" data-i18n="tool.redo">↷ ทำซ้ำ</button>
-        <button id="clearPending" data-i18n-title="tool.clearT" data-i18n="tool.clear">ล้าง</button>
-      </div>
-      <div class="tgroup">
-        <button id="zOut" data-i18n-title="tool.zOut">−</button><span id="zLbl" class="px mute">fit</span><button id="zIn" data-i18n-title="tool.zIn">+</button>
-        <button id="gridB" data-i18n-title="tool.gridT" data-i18n="tool.grid">ตาราง</button>
-      </div>
+      <button id="save" class="cta" disabled data-i18n="paint.save">บันทึกลงแคนวาส</button>
+      <div id="painters"></div>
       <details class="ov">
         <summary data-i18n="ov.title">ภาพอ้างอิง (Overlay)</summary>
-        <p class="mute" data-i18n="ov.desc">วางภาพไว้บนแคนวาสเพื่อวาดตาม เห็นแค่คุณคนเดียว ไม่ถูกบันทึก</p>
+        <p class="lbl" data-i18n="ov.desc">วางภาพไว้บนแคนวาสเพื่อวาดตาม เห็นแค่คุณคนเดียว ไม่ถูกบันทึก</p>
         <input type="file" id="ovFile" accept="image/*">
         <label><span data-i18n="ov.opacity">ความจาง</span> <input type="range" id="ovOp" min="0" max="100" value="40"></label>
         <label><input type="checkbox" id="ovOn" checked> <span data-i18n="ov.show">แสดงภาพอ้างอิง</span></label>
         <label><input type="checkbox" id="mineOnly"> <span data-i18n="ov.mine">แสดงเฉพาะพิกเซลของฉัน</span></label>
       </details>
-      <div>
-        <div><b id="used">0</b> / <span id="limit">–</span> <span data-i18n="paint.pxToday">พิกเซลวันนี้</span></div>
-        <div class="meter"><i id="meter"></i></div>
-        <div class="mute" id="pendingTx" data-i18n="paint.noChanges">ยังไม่มีการเปลี่ยนแปลง</div>
-      </div>
-      <button id="save" class="big" disabled data-i18n="paint.save">บันทึกลงแคนวาส</button>
-      <p class="mute tip" data-i18n="paint.tip">คลิกซ้ายวาด · คลิกขวาลบของตัวเอง · Ctrl+ล้อเมาส์ซูม · ค้าง Space แล้วลากเพื่อเลื่อน</p>
-      <div id="painters"></div>
-    </div>
+      <p class="lbl tip" data-i18n="paint.tip">คลิกซ้ายวาด · คลิกขวาลบของตัวเอง · Ctrl+ล้อเมาส์ซูม · ค้าง Space แล้วลากเพื่อเลื่อน</p>
+    </aside>
   </div>
 </section>
 
 <!-- ============ ร้านภาพ ============ -->
-<section id="v-shop" class="view wrap">
+<section id="v-shop" class="view page">
   <h2 class="big-h" data-i18n="shop.title">ร้านภาพ</h2>
   <p class="lead" data-i18n="shop.lead">ภาพของแต่ละวันเปิดขายหลังแคนวาสปิด ผู้ซื้อได้ไฟล์ PNG ขนาด 2048×2048 พร้อมเลขฉบับ เงิน 90% แบ่งให้นักวาดตามจำนวนพิกเซล</p>
   <div id="shopL" class="gal"></div>
 </section>
 
 <!-- ============ คลังภาพ ============ -->
-<section id="v-library" class="view wrap">
+<section id="v-library" class="view page">
   <h2 class="big-h" data-i18n="lib.title">คลังภาพของฉัน</h2>
   <div id="libL" class="gal"></div>
 </section>
 
 <!-- ============ รายได้ ============ -->
-<section id="v-earnings" class="view wrap">
+<section id="v-earnings" class="view page">
   <h2 class="big-h" data-i18n="earn.title">รายได้ของฉัน</h2>
   <div class="two">
     <div class="card">
@@ -111,7 +116,7 @@
 </section>
 
 <!-- ============ ผู้ดูแล ============ -->
-<section id="v-admin" class="view wrap">
+<section id="v-admin" class="view page">
   <h2 class="big-h" data-i18n="adm.title">ผู้ดูแลระบบ</h2>
   <div class="two">
     <div class="card"><h3 data-i18n="adm.overview">ภาพรวม</h3><div id="sum" class="stats"></div>

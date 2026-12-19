@@ -39,7 +39,7 @@ const D = {
   'shop.lead': ['ภาพของแต่ละวันเปิดขายหลังแคนวาสปิด ผู้ซื้อได้ไฟล์ PNG ขนาด 2048×2048 พร้อมเลขฉบับ เงิน 90% แบ่งให้นักวาดตามจำนวนพิกเซล', "Each day's picture goes on sale when its canvas closes. Buyers get a 2048×2048 PNG with an edition number. 90% of the money goes to the painters by pixel count."],
   'shop.empty': ['ยังไม่มีภาพที่เสร็จแล้ว ภาพแรกจะขึ้นที่นี่หลังเที่ยงคืนเวลาไทย', 'No finished pictures yet. The first one appears here after midnight Thai time.'],
   'shop.px': ['{n} พิกเซล', '{n} pixels'], 'shop.sold': ['ขายแล้ว {n} ฉบับ', '{n} sold'], 'shop.by': ['โดย', 'By'],
-  'shop.buy': ['ซื้อ {n}', 'Buy {n}'], 'shop.closed': ['ปิดการขายแล้ว', 'Sale ended'], 'shop.endsIn': ['ปิดขายในอีก {n}', 'Sale ends in {n}'],
+  'shop.buy': ['ซื้อ {n}', 'Buy {n}'], 'shop.closed': ['ปิดการขายแล้ว', 'Sale ended'], 'shop.onSale': ['เปิดขายอยู่', 'On sale now'], 'shop.endsIn': ['ปิดขายในอีก {n}', 'Sale ends in {n}'],
   'pay.scan': ['สแกนจ่าย {n} ด้วย PromptPay', 'Scan to pay {n} with PromptPay'], 'pay.qr': ['QR PromptPay', 'PromptPay QR code'],
   'pay.wait': ['รอการชำระเงิน… ระบบจะอัปเดตเองเมื่อจ่ายสำเร็จ', 'Waiting for payment… this updates by itself once you pay.'],
   'pay.ok': ['ชำระเงินสำเร็จ', 'Payment complete'], 'pay.got': ['คุณได้ภาพฉบับที่ {n} แล้ว ภาพอยู่ในคลังภาพของคุณตลอด', 'You own edition #{n}. It stays in your library.'],

@@ -80,6 +80,7 @@ async function loadCanvas() {
     server = new Map(d.pixels.map(([n, p]) => [n >> 3, { c: n & 7, p }]));
     if (firstDay) { pending = new Map(); undoS = []; redoS = []; renderPal(); }
     $('dayNo').textContent = 'DAY ' + d.number;
+    applyDayColors(d.palette);
     $('themeH').removeAttribute('data-i18n'); $('themeH').textContent = themeOf(d);
     draw();
   } catch (e) { toast(t('paint.loadFail', e.message), true); }
@@ -117,7 +118,10 @@ function stats() {
   if (!canvas) return;
   const n = usedCount(), lim = canvas.limit || 10000;
   $('used').textContent = n.toLocaleString(); $('limit').textContent = lim.toLocaleString();
-  $('meter').style.width = Math.min(100, n / lim * 100) + '%';
+  const m = $('meter');
+  if (!m.children.length) m.innerHTML = '<i></i>'.repeat(100);
+  const filled = Math.min(100, Math.ceil(n / lim * 100));
+  [...m.children].forEach((c, k) => c.classList.toggle('f', k < filled));
   const ch = pending.size;
   $('pendingTx').textContent = ch ? t('paint.pending', ch.toLocaleString()) : t('paint.noChanges');
   const canPaint = me && (me.role === 'painter' || me.role === 'admin') && canvas.status === 'open';
@@ -131,9 +135,11 @@ function renderPainters() {
   for (const [i, c] of pending) if (c >= 0 && !server.has(i)) cnt.set(me.id, (cnt.get(me.id) || 0) + 1);
   const rows = [...cnt].sort((a, b) => b[1] - a[1]), tot = rows.reduce((s, r) => s + r[1], 0) || 1;
   const nm = id => id === me?.id ? t('paint.you') : (canvas.painters?.[id] || t('paint.painter'));
+  const col = k => `var(--p${[2, 4, 6, 3, 5, 1, 7, 0][k % 8]})`;
   $('painters').innerHTML = rows.length
-    ? '<b>' + t('paint.painters') + '</b>' + rows.map(([id, n]) => `<div class="row"><span style="flex:1">${esc(nm(id))}<i style="width:${n / rows[0][1] * 100}%"></i></span><span class="mute">${n.toLocaleString()} · ${(n / tot * 100).toFixed(1)}%</span></div>`).join('')
-    : '<span class="mute">' + t('paint.nobody') + '</span>';
+    ? `<span class="lbl">${esc(t('paint.painters'))}</span><div class="stack">${rows.map(([, n], k) => `<span style="flex:${n};background:${col(k)}"></span>`).join('')}</div>`
+      + rows.map(([id, n], k) => `<div class="row"><span class="dot" style="background:${col(k)}"></span><span class="n">${esc(nm(id))}</span><span class="lbl">${n.toLocaleString()} · ${(n / tot * 100).toFixed(1)}%</span></div>`).join('')
+    : `<span class="lbl">${esc(t('paint.nobody'))}</span>`;
 }
 function renderPal() {
   $('pal').innerHTML = canvas.palette.map((h, i) => `<button role="radio" aria-checked="${i === color}" aria-label="${esc(t('paint.color', i + 1))}" title="${esc(t('paint.colorT', i + 1))}" data-c="${i}" class="${i === color ? 'on' : ''}" style="background:${esc(h)}"></button>`).join('');
@@ -145,7 +151,23 @@ document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(
 document.querySelectorAll('[data-size]').forEach(b => b.onclick = () => { size = +b.dataset.size; document.querySelectorAll('[data-size]').forEach(x => x.classList.toggle('on', x === b)); });
 
 // ซูม
-function fitZ() { return Math.max(1, ($('stage').clientWidth - 6) / W); }
+function fitZ() {
+  const pad = innerWidth > 1060 ? 44 : 28;
+  const h = innerWidth > 1060 ? innerHeight - 210 - pad : Infinity;
+  return Math.max(1, Math.min(($('stage').clientWidth - pad) / W, h / W));
+}
+// สีของทั้งเว็บมาจากจานสีของวันนั้น
+function applyDayColors(pal) {
+  const rgb = pal.map(hex), root = document.documentElement.style;
+  pal.forEach((h, i) => root.setProperty('--p' + i, h));
+  const hsl = ([r, g, b]) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; return { s: d ? d / (1 - Math.abs(2 * l - 1)) : 0, l }; };
+  // สีเน้น = สีที่สดที่สุดและไม่มืด/สว่างเกินไป
+  let best = 0, score = -1;
+  rgb.forEach((c, i) => { const { s, l } = hsl(c); const sc = s * (1 - Math.abs(l - 0.52) * 1.6); if (sc > score) { score = sc; best = i; } });
+  const [r, g, b] = rgb[best], lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  root.setProperty('--acc', pal[best]);
+  root.setProperty('--acc-ink', lum > 150 ? '#141416' : '#ffffff');
+}
 function applyZoom() {
   const z = ZS[zoom] || fitZ();
   $('inner').style.width = $('inner').style.height = W * z + 'px';
@@ -264,7 +286,8 @@ addEventListener('beforeunload', e => { if (pending.size) { e.preventDefault(); 
 setInterval(() => {
   if (!canvas) return;
   const s = Math.max(0, Math.floor((Date.parse(canvas.ends_at) - Date.now()) / 1000));
-  $('cd').textContent = [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
+  const txt = [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
+  if ($('cd').dataset.v !== txt) { $('cd').dataset.v = txt; $('cd').innerHTML = [...txt].map(ch => ch === ':' ? '<i>:</i>' : `<b>${ch}</b>`).join(''); }
   if (s === 0 && !document.hidden) loadCanvas();
 }, 1000);
 setInterval(() => { if ($('v-paint').classList.contains('on') && !document.hidden && !stroke) loadCanvas(); }, 5000);
@@ -276,9 +299,16 @@ async function showShop() {
   try {
     const list = await api('/canvases');
     if (!list.length) { L.innerHTML = '<p class="empty">' + t('shop.empty') + '</p>'; return; }
+    let featured = false;
     L.innerHTML = list.map(c => {
       const onSale = c.status === 'on_sale';
+      const feat = onSale && !featured; if (feat) featured = true;
       const who = (c.contributors || []).map(x => esc(x.display_name)).join(', ');
+      if (feat) return `<div class="card feature"><img src="${esc(c.preview_url || '')}" alt="DAY ${c.number}">
+        <div><span class="tag">DAY ${c.number} · ${esc(t('shop.onSale'))}</span><h4>${esc(themeOf(c))}</h4>
+        <div class="meta mute" style="margin:0 0 6px"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
+        <div class="mute" style="margin:0 0 18px">${t('shop.by')} ${who || '–'}</div>
+        <button class="big" data-buy="${esc(c.day)}">${t('shop.buy', baht(c.price_satang))}</button><div class="mute" style="margin-top:10px" data-end="${esc(c.sale_ends_at)}"></div></div></div>`;
       return `<div class="card"><img src="${esc(c.preview_url || '')}" alt="DAY ${c.number}" loading="lazy">
         <h4>DAY ${c.number} · ${esc(themeOf(c))}</h4>
         <div class="meta mute"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
@@ -384,5 +414,6 @@ I18N.apply();
 (async () => {
   if (token) { try { setAuth(await api('/me')); } catch { setAuth(null); } }
   route();
+  if (!canvas) loadCanvas(); // ให้สีของวันมีผลทุกหน้า
 })();
 })();
