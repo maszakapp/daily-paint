@@ -95,12 +95,11 @@ body.painter .painter-only,body.admin .painter-only,body.admin .admin-only,body.
 .flip b{display:grid;place-items:center;width:34px;height:46px;border-radius:9px;background:var(--ink);color:var(--paper);font:700 24px/1 var(--disp);position:relative;overflow:hidden}
 .flip b::after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:color-mix(in srgb,var(--paper) 25%,transparent)}
 .flip i{font:700 22px/1 var(--disp);color:var(--mute);font-style:normal;width:8px;text-align:center}
-.quota{display:grid;gap:8px}
+.quota{display:grid;gap:6px}
 .qhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.qhead b{font:900 28px/1 var(--disp)}.qhead small{font:400 14px/1 var(--disp);color:var(--mute);margin-left:4px}
-.cells{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:3px}
-.cells i{aspect-ratio:1;border-radius:2px;background:var(--soft);transition:background .3s}
-.cells i.f{background:var(--c,var(--acc))}
+.qhead b{font:800 18px/1 var(--disp)}.qhead small{font:400 13px/1 var(--disp);color:var(--mute);margin-left:3px}
+.qbar{height:6px;border-radius:99px;background:var(--soft);overflow:hidden}
+.qbar i{display:block;height:100%;width:0;border-radius:inherit;background:var(--c,var(--acc));transition:width .3s}
 #painters{display:grid;gap:8px}
 #painters .stack{display:flex;height:12px;border-radius:6px;overflow:hidden;gap:2px}
 #painters .stack span{display:block;height:100%}
@@ -175,10 +174,6 @@ dialog h3{font-size:22px}
 .axis{position:absolute;display:none;pointer-events:none;background:var(--acc);opacity:.8}
 .axis.x{left:50%;top:0;bottom:0;width:2px;margin-left:-1px}
 .axis.y{top:50%;left:0;right:0;height:2px;margin-top:-1px}
-.stampbox{display:grid;gap:6px;border:1.5px dashed var(--hair);border-radius:18px;padding:12px}
-.stamp{width:100%;min-height:50px;border-radius:14px;font-weight:600;background:var(--soft);border:0}
-.stamp:hover:not(:disabled){background:var(--ink);color:var(--paper)}
-.stampbox .lbl{margin:0}
 @media(max-width:1060px){.rail{max-height:none}}
 
 .ase{font-size:14px}.ase summary{cursor:pointer;font-weight:600}
@@ -222,3 +217,9 @@ textarea{width:100%;border:1px solid var(--hair);border-radius:12px;padding:10px
 .pal[data-n="14"] button,.pal[data-n="15"] button,.pal[data-n="16"] button{width:32px;height:32px}
 .pal[data-n="14"],.pal[data-n="15"],.pal[data-n="16"]{gap:5px}
 @media(max-width:520px){.pal[data-n] button{width:30px;height:30px}.pal{gap:4px}}
+/* จอแคบ: แถบเครื่องมืออยู่แถวเดียว เลื่อนซ้าย-ขวาได้ ไม่ตัดขึ้นบรรทัดใหม่ */
+@media(max-width:1060px){
+  .rail{flex-wrap:nowrap;justify-content:safe center;overflow-x:auto;overflow-y:hidden;max-width:100%;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+  .rail>*{flex-shrink:0}
+}
+@media(max-width:520px){.rail{gap:2px;padding:6px}.rail button{width:38px;height:38px}.rail .sep{margin:0 2px}}

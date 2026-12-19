@@ -141,9 +141,8 @@ function stats() {
   const n = usedCount(), lim = canvas.limit || 10000;
   $('used').textContent = n.toLocaleString(); $('limit').textContent = lim.toLocaleString();
   const m = $('meter');
-  if (!m.children.length) m.innerHTML = '<i></i>'.repeat(100);
-  const filled = Math.min(100, Math.ceil(n / lim * 100));
-  [...m.children].forEach((c, k) => c.classList.toggle('f', k < filled));
+  if (!m.firstChild) m.innerHTML = '<i></i>';
+  m.firstChild.style.width = (n ? Math.max(1, Math.min(100, n / lim * 100)) : 0) + '%';
   const ch = pending.size;
   $('pendingTx').textContent = ch ? t('paint.pending', ch.toLocaleString()) : t('paint.noChanges');
   const canPaint = me && (me.role === 'painter' || me.role === 'admin') && canvas.status === 'open';
