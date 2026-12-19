@@ -3,7 +3,7 @@
 --  ใส่เลข DAY → โหลดจานสีของวันนั้น + แคนวาสปัจจุบัน (256x256)
 --  เลือกเลเยอร์ → นับพิกเซล → ส่งขึ้นเว็บได้ทันที
 --  (ต้องใส่ "รหัสเชื่อม Aseprite" จากหน้า ตั้งค่า บนเว็บ ครั้งเดียว)
---  หรือ Copy code แล้ววางในเว็บที่ปุ่ม "วางโค้ดจาก Aseprite"
+--  หรือ Copy code / Export JSON file แล้ววางหรือเลือกไฟล์ในเว็บที่ปุ่ม "วางโค้ดจาก Aseprite"
 --
 --  ติดตั้ง: Aseprite > File > Scripts > Open Scripts Folder
 --          วางไฟล์นี้ลงไป แล้วกด File > Scripts > Rescan Scripts Folder
@@ -86,6 +86,43 @@ function DP.parseDay(text)
   return info
 end
 
+-- ---------- คำสั่ง curl (ต้องใช้ได้ทั้ง Windows cmd.exe และ sh บน macOS/Linux) ----------
+-- io.popen บน Windows รันผ่าน cmd.exe ซึ่งตัดคำสั่งที่ตัวขึ้นบรรทัดใหม่ จึงห้ามมีตัวขึ้นบรรทัดจริงในคำสั่ง
+-- และห้ามมีเครื่องหมายคำพูด (") ในค่าที่ใส่ในเครื่องหมายคำพูด เพราะไม่มีวิธี escape ที่ใช้ได้ทั้งสองระบบ
+function DP.q(s)
+  s = tostring(s or ""):gsub('[%c"]', "")
+  return '"' .. s .. '"'
+end
+
+-- เรียก API: ให้ curl พิมพ์รหัส HTTP ต่อท้ายบรรทัดใหม่ (\n ในรูปแบบ -w ให้ curl แปลงเอง ไม่ใช่ตัวขึ้นบรรทัดจริง)
+-- 2>&1 รวมข้อความ error ของ curl มาด้วย จะได้แสดงสาเหตุจริงแทน HTTP 0
+function DP.apiCommand(method, url, token, bodyFile)
+  local cmd = "curl -sS -X " .. method .. " -H " .. DP.q("Authorization: Bearer " .. token)
+  if bodyFile then cmd = cmd .. " -H " .. DP.q("Content-Type: application/json") .. " --data-binary @" .. DP.q(bodyFile) end
+  return cmd .. " -w " .. DP.q("\\n%{http_code}") .. " " .. DP.q(url) .. " 2>&1"
+end
+
+-- แยกผลลัพธ์เป็น (รหัส HTTP, เนื้อหา) ถ้าต่อไม่ได้ curl พิมพ์ 000 ได้รหัส 0 และเนื้อหาคือข้อความ error
+function DP.parseApi(out)
+  out = (out or ""):gsub("\r\n", "\n")
+  local body, code = out:match("^(.*)\n(%d%d%d)%s*$")
+  if not code then
+    code = out:match("^(%d%d%d)%s*$")
+    if code then body = "" end
+  end
+  return tonumber(code) or 0, body or out
+end
+
+-- ข้อความ error ที่อ่านรู้เรื่อง
+function DP.apiError(code, body)
+  if code == 0 then
+    local msg = (body or ""):gsub("%s+$", ""):gsub("^%s+", "")
+    if msg == "" then msg = "curl ไม่ตอบกลับ / curl gave no output" end
+    return "ต่อเซิร์ฟเวอร์ไม่ได้ / Couldn't reach the server: " .. msg
+  end
+  return (body or ""):match('"error"%s*:%s*"(.-)"') or ("HTTP " .. code)
+end
+
 -- ถ้าโหลดจากเทสต์ (ไม่มี Aseprite) ให้คืนแค่ส่วนกลาง
 if not app then return DP end
 
@@ -98,7 +135,7 @@ local function sh(cmd)
   return out
 end
 
-local function q(s) return '"' .. s .. '"' end
+local q = DP.q
 
 local function fetchText(server, path)
   return sh("curl -fsSL " .. q(server .. path))
@@ -268,19 +305,13 @@ local function serverUrl() return (dlg.data.server or SERVER):gsub("/+$", "") en
 
 -- เรียก API พร้อมรหัสเชื่อม คืนค่า (รหัส HTTP, เนื้อหา)
 local function api(method, path, token, bodyFile)
-  local cmd = "curl -sS -X " .. method .. " -H " .. q("Authorization: Bearer " .. token)
-  if bodyFile then cmd = cmd .. " -H " .. q("Content-Type: application/json") .. " --data-binary @" .. q(bodyFile) end
-  cmd = cmd .. " -w " .. q("\n%{http_code}") .. " " .. q(serverUrl() .. path)
-  local out = sh(cmd) or ""
-  local body, code = out:match("^(.*)\n(%d%d%d)%s*$")
-  return tonumber(code) or 0, body or out
+  return DP.parseApi(sh(DP.apiCommand(method, serverUrl() .. path, token, bodyFile)))
 end
-local function jsonError(body) return (body or ""):match('"error"%s*:%s*"(.-)"') end
 
 -- ข้อมูลบัญชี + จำนวนพิกเซลของฉันบนแคนวาสวันนี้ (ไม่มีโควตาแล้ว)
 local function fetchMe(token)
   local code, body = api("GET", "/api/aseprite/me", token)
-  if code ~= 200 then return nil, jsonError(body) or ("HTTP " .. code) end
+  if code ~= 200 then return nil, DP.apiError(code, body) end
   local l = {}
   for line in body:gmatch("[^\r\n]+") do l[#l + 1] = line end
   return { date = l[1], name = l[2], role = l[3], used = tonumber(l[4]) or 0 }
@@ -442,7 +473,7 @@ dlg:button {
       local code, body = api("POST", "/api/canvas/today/pixels", token, file)
       os.remove(file)
       if code ~= 200 then
-        return app.alert { title = "Daily Paint", text = { "ส่งไม่สำเร็จ / Upload failed (" .. code .. ")", jsonError(body) or body or "", "ส่งไปแล้ว / Sent: " .. fmt(sent) } }
+        return app.alert { title = "Daily Paint", text = { "ส่งไม่สำเร็จ / Upload failed (" .. code .. ")", DP.apiError(code, body), "ส่งไปแล้ว / Sent: " .. fmt(sent) } }
       end
       sent = sent + #parts
       used = tonumber(body:match('"used"%s*:%s*(%d+)')) or used
@@ -469,6 +500,40 @@ dlg:button {
       "สีไม่ตรงจานสี / Off-palette: " .. fmt(st.approx),
       "นอกแคนวาส / Outside: " .. fmt(st.outside),
       "ทับของเดิม / Over existing: " .. (overlap and fmt(overlap) or "-"),
+    } }
+  end
+}
+dlg:newrow()
+-- บันทึกเลเยอร์เป็นไฟล์ JSON (บรรทัดละจุด) แล้วไปเลือกไฟล์บนเว็บ ไม่ต้องเชื่อมบัญชี
+dlg:button {
+  text = "Export JSON file",
+  onclick = function()
+    local spr = app.sprite or app.activeSprite
+    local layer = app.layer or app.activeLayer
+    if not spr or not layer then return app.alert("เลือกเลเยอร์ก่อน / Select a layer first") end
+    if layer.name == REF_LAYER then return app.alert("เลเยอร์อ้างอิงส่งไม่ได้ เลือกเลเยอร์ที่คุณวาด / Pick your own layer, not the reference") end
+    local info = recall(spr) or getDay()
+    if not info then return end
+    local grid, st = collectGrid(spr, app.frame or app.activeFrame or 1, info, { layer })
+    if st.total == 0 then return app.alert("เลเยอร์นี้ยังไม่มีพิกเซล / This layer is empty") end
+    local dir = app.fs.userDocsPath or app.fs.tempPath or "."
+    local d = Dialog { title = "Export JSON file" }
+    d:label { text = "พิกเซล / Pixels: " .. fmt(st.total) .. " · " .. (info.date or "") }
+    d:newrow()
+    d:file { id = "path", label = "File", save = true, filetypes = { "json", "txt" },
+             filename = app.fs.joinPath(dir, "daily-paint-" .. (info.date or "layer") .. ".json") }
+    d:button { id = "ok", text = "Save", focus = true }
+    d:button { id = "cancel", text = "Cancel" }
+    d:show()
+    if not d.data.ok or not d.data.path or d.data.path == "" then return end
+    local f = io.open(d.data.path, "wb")
+    if not f then return app.alert("บันทึกไฟล์ไม่ได้ / Couldn't save the file") end
+    f:write((DP.encodePoints(grid))); f:close()
+    app.alert { title = "Daily Paint", text = {
+      "บันทึกแล้ว " .. fmt(st.total) .. " พิกเซล / Saved " .. fmt(st.total) .. " pixels",
+      d.data.path,
+      "บนเว็บ: ปุ่มวางโค้ดจาก Aseprite › เลือกไฟล์ แล้วกดบันทึกลงแคนวาส",
+      "On the website: Paste code from Aseprite › Choose file, then Save to canvas",
     } }
   end
 }
