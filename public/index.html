@@ -177,7 +177,8 @@
     <div class="card">
       <h3 data-i18n="set.password">เปลี่ยนรหัสผ่าน</h3>
       <form id="pwF" class="stack-f">
-        <label><span data-i18n="set.pwCur">รหัสผ่านปัจจุบัน</span><input id="pwCur" type="password" required autocomplete="current-password"></label>
+        <p class="lbl" id="pwNone" hidden data-i18n="set.pwNone">บัญชีนี้ยังไม่มีรหัสผ่าน ตั้งได้ภายใน 15 นาทีหลังเข้าสู่ระบบด้วย Google</p>
+        <label id="pwCurL"><span data-i18n="set.pwCur">รหัสผ่านปัจจุบัน</span><input id="pwCur" type="password" required autocomplete="current-password"></label>
         <label><span data-i18n="set.pwNew">รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)</span><input id="pwNew" type="password" required minlength="8" autocomplete="new-password"></label>
         <button data-i18n="set.pwGo">เปลี่ยนรหัสผ่าน</button>
       </form>
@@ -223,6 +224,10 @@
       <small class="lbl reg" data-i18n="auth.passHint">อย่างน้อย 8 ตัว</small>
     </label>
     <button id="aGo" class="big" data-i18n="auth.login">เข้าสู่ระบบ</button>
+    <div id="gBox" class="gbox" hidden>
+      <span class="or lbl" data-i18n="auth.or">หรือ</span>
+      <a id="gBtn" class="btn gbtn" href="/api/auth/google/start" data-i18n="auth.google">ดำเนินการต่อด้วย Google</a>
+    </div>
   </form>
 </dialog>
 

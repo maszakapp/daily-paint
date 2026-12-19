@@ -6,8 +6,9 @@ import crypto from 'node:crypto';
 export const hashAseToken = t => crypto.createHash('sha256').update(t).digest('hex');
 
 // tv = รุ่นของโทเคน (users.token_ver) เปลี่ยนรหัสผ่านแล้วเลขเพิ่ม โทเคนเก่าใช้ไม่ได้ทันที
-export const signToken = user =>
-  jwt.sign({ sub: user.id, tv: user.token_ver ?? 0 }, config.jwtSecret, { expiresIn: '30d' });
+// amr = วิธีล็อกอิน ('google' ถ้ามาจาก Google) ใช้ตรวจว่าเพิ่งล็อกอินด้วย Google ก่อนตั้งรหัสผ่านครั้งแรก
+export const signToken = (user, extra = {}) =>
+  jwt.sign({ sub: user.id, tv: user.token_ver ?? 0, ...extra }, config.jwtSecret, { expiresIn: '30d' });
 
 // รหัสเชื่อม Aseprite (dp_...) ใช้ได้เฉพาะเส้นทางที่ใส่ allowAse เท่านั้น
 export const allowAse = (req, res, next) => { req.allowAse = true; next(); };
@@ -33,7 +34,7 @@ export function requireAuth(req, res, next) {
       if (!rows[0]) return res.status(401).json({ error: 'ไม่พบบัญชีนี้แล้ว' });
       // โทเคนรุ่นเก่า (ก่อนเปลี่ยนรหัสผ่าน หรือออกก่อนมีระบบนี้) ใช้ไม่ได้
       if (p.tv !== rows[0].token_ver) return res.status(401).json({ error: 'โทเคนไม่ถูกต้องหรือหมดอายุ' });
-      req.user = { id: rows[0].id, role: rows[0].role };
+      req.user = { id: rows[0].id, role: rows[0].role, amr: p.amr || 'password', iat: p.iat };
       next();
     }, next);
   } catch {

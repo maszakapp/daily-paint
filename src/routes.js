@@ -24,6 +24,7 @@ const isDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Nu
 const isTodayOrTomorrow = d => d === dayKey() || d === addDays(dayKey(), 1);
 const MAX_PRICE_SATANG = 10_000_000; // 100,000 บาท
 const publicUser = u => ({ id: u.id, email: u.email, display_name: u.display_name, role: u.role, promptpay_id: u.promptpay_id, avatar_ver: u.avatar ? u.avatar_ver : 0,
+  has_password: u.password_set !== false, google: !!u.google_sub,
   name_next_change: u.name_changed_at ? new Date(new Date(u.name_changed_at).getTime() + NAME_DAYS * 864e5).toISOString() : null });
 const NAME_DAYS = 30;
 
@@ -56,7 +57,7 @@ api.post('/auth/login', rateLimit({ name: 'login', max: 20, windowMs: 15 * 60e3 
   // ใส่รหัสผิด 5 ครั้งใน 15 นาทีจาก IP เดียว → ล็อกเฉพาะ IP นั้น (คนอื่นจงใจล็อกบัญชีเราไม่ได้)
   if (loginLocked(key, req.ip)) return bad(res, 'ใส่รหัสผิดหลายครั้ง รอ 15 นาทีแล้วลองใหม่', 429);
   const u = (await q(`SELECT * FROM users WHERE email=$1`, [key])).rows[0];
-  if (!u || !(await bcrypt.compare(String(password || ''), u.password_hash))) {
+  if (!u || u.password_set === false || !(await bcrypt.compare(String(password || ''), u.password_hash))) {
     loginFailed(key, req.ip);
     return bad(res, 'อีเมลหรือรหัสผ่านไม่ถูกต้อง', 401);
   }
@@ -78,6 +79,7 @@ api.patch('/me', requireAuth, rateLimit({ name: 'patchme', max: 20, windowMs: 36
   // เปลี่ยนเลขรับเงินต้องใส่รหัสผ่าน (โทเคนหลุดไปอย่างเดียวเปลี่ยนไม่ได้)
   if (pp && pp !== u.promptpay_id) {
     if (!/^(\d{10}|\d{13}|\d{15})$/.test(pp)) return bad(res, 'เลข PromptPay ต้องเป็นเบอร์โทร 10 หลัก หรือเลขบัตร 13 หลัก');
+    if (u.password_set === false) return bad(res, 'ตั้งรหัสผ่านในหน้าตั้งค่าก่อนเปลี่ยนเลข PromptPay', 403);
     if (!(await bcrypt.compare(String(password || ''), u.password_hash))) return bad(res, 'ใส่รหัสผ่านให้ถูกต้องก่อนเปลี่ยนเลข PromptPay', 403);
   }
   const name = display_name != null ? String(display_name).trim().replace(/\s+/g, ' ').slice(0, 40) : null;
@@ -122,9 +124,12 @@ api.post('/me/password', requireAuth, rateLimit({ name: 'passwd', max: 10, windo
   const { current, next } = req.body || {};
   if (typeof next !== 'string' || next.length < 8) return bad(res, 'รหัสผ่านต้องยาวอย่างน้อย 8 ตัว');
   const u = (await q(`SELECT * FROM users WHERE id=$1`, [req.user.id])).rows[0];
-  if (!(await bcrypt.compare(String(current || ''), u.password_hash))) return bad(res, 'รหัสผ่านปัจจุบันไม่ถูกต้อง', 400);
+  if (u.password_set === false) {
+    // ตั้งรหัสผ่านครั้งแรก (บัญชีจาก Google): ต้องเพิ่งล็อกอินด้วย Google ภายใน 15 นาที แทนการใส่รหัสเดิม
+    if (req.user.amr !== 'google' || !(Date.now() / 1000 - req.user.iat < 15 * 60)) return bad(res, 'เข้าสู่ระบบด้วย Google อีกครั้งก่อนตั้งรหัสผ่าน', 403);
+  } else if (!(await bcrypt.compare(String(current || ''), u.password_hash))) return bad(res, 'รหัสผ่านปัจจุบันไม่ถูกต้อง', 400);
   // เพิ่มรุ่นโทเคน: ทุกเครื่องที่ล็อกอินไว้ต้องล็อกอินใหม่ ส่วนเครื่องนี้ได้โทเคนใหม่กลับไป
-  const nu = (await q(`UPDATE users SET password_hash=$2, token_ver=token_ver+1 WHERE id=$1 RETURNING *`, [u.id, await bcrypt.hash(next, 10)])).rows[0];
+  const nu = (await q(`UPDATE users SET password_hash=$2, password_set=true, token_ver=token_ver+1 WHERE id=$1 RETURNING *`, [u.id, await bcrypt.hash(next, 10)])).rows[0];
   res.json({ ok: true, token: signToken(nu), user: publicUser(nu) });
 }));
 
