@@ -3,7 +3,7 @@ import sharp from 'sharp';
 import bcrypt from 'bcryptjs';
 import { q, tx } from './db.js';
 import { config } from './config.js';
-import { signToken, requireAuth, requireRole, signDownload, verifyDownload, allowAse, hashAseToken } from './auth.js';
+import { signToken, requireAuth, optionalAuth, requireRole, signDownload, verifyDownload, allowAse, hashAseToken } from './auth.js';
 import crypto from 'node:crypto';
 import { dayKey, dayStartMs, addDays, dayNumber } from './day.js';
 import { ensureCanvas, previewKey } from './jobs.js';
@@ -14,6 +14,7 @@ import { stripeEnabled, createStripeSession, syncStripeOrder, verifyStripeSignat
 import { applyCharge } from './payments.js';
 import * as storage from './storage.js';
 import { renderLive, renderCanvas, renderPreview } from './render.js';
+import { recordSave, loadOps, coarsen, ERASE } from './replay.js';
 import { rateLimit, loginLocked, loginFailed, loginOk } from './security.js';
 import { START_DAY } from './config.js';
 
@@ -166,6 +167,7 @@ async function canvasPayload(day, withPixels) {
     price_satang: cv.price_satang, ends_at: new Date(dayStartMs(addDays(cv.day, 1))).toISOString(),
     sale_ends_at: cv.sale_ends_at, pixel_count: cv.pixel_count, limit: config.dailyPixelLimit,
     preview_url: cv.preview_key ? `${config.publicUrl}/api/canvases/${cv.day}/preview.png` : null,
+    has_replay: (await q(`SELECT EXISTS (SELECT 1 FROM pixel_saves WHERE day=$1) AS e`, [day])).rows[0].e,
   };
   if (withPixels) {
     const { rows } = await q(
@@ -208,11 +210,14 @@ api.post('/canvas/today/pixels', allowAse, requireAuth, requireRole('painter', '
     if (cv.status !== 'open') return { error: 'แคนวาสวันนี้ปิดแล้ว' };
     if (set.some(p => p[2] >= cv.palette.length)) return { error: `วันนี้มีสี 0–${cv.palette.length - 1} เท่านั้น` };
     // ลบได้เฉพาะพิกเซลของตัวเอง (ส่งเป็นชุดเดียว เร็วกว่าทีละช่อง)
-    if (erase.length)
-      await c.query(
+    const ops = []; // สำหรับเล่นย้อน: เก็บเฉพาะที่เปลี่ยนจริง ตามลำดับ
+    if (erase.length) {
+      const del = await c.query(
         `DELETE FROM pixels p USING unnest($2::smallint[], $3::smallint[]) AS t(x,y)
-          WHERE p.day=$1 AND p.x=t.x AND p.y=t.y AND p.painter_id=$4`,
+          WHERE p.day=$1 AND p.x=t.x AND p.y=t.y AND p.painter_id=$4 RETURNING p.x, p.y`,
         [day, erase.map(p => p[0]), erase.map(p => p[1]), req.user.id]);
+      for (const r of del.rows) ops.push([r.x, r.y, ERASE]);
+    }
     // ตำแหน่งซ้ำในชุดเดียวกัน ให้ใช้สีหลังสุด
     const uniq = new Map(set.map(([x, y, col]) => [y * 256 + x, col]));
     if (uniq.size) {
@@ -223,7 +228,9 @@ api.post('/canvas/today/pixels', allowAse, requireAuth, requireRole('painter', '
          SELECT $1, t.x, t.y, t.c, $5 FROM unnest($2::smallint[], $3::smallint[], $4::smallint[]) AS t(x,y,c)
          ON CONFLICT (day,x,y) DO UPDATE SET color=EXCLUDED.color, painter_id=EXCLUDED.painter_id, updated_at=now()`,
         [day, xs, ys, cs, req.user.id]);
+      for (let k = 0; k < xs.length; k++) ops.push([xs[k], ys[k], cs[k]]);
     }
+    await recordSave(c, day, req.user.id, ops);
     const used = (await c.query(`SELECT COUNT(*)::int AS n FROM pixels WHERE day=$1 AND painter_id=$2`, [day, req.user.id])).rows[0].n;
     await c.query(`UPDATE canvases SET rev=rev+1 WHERE day=$1`, [day]);
     if (used > config.dailyPixelLimit) throw Object.assign(new Error('quota'), { quota: used });
@@ -253,6 +260,31 @@ api.get('/canvases/:day/preview.png', wrap(async (req, res) => {
   const buf = await canvasImage(req.params.day, 'preview');
   if (!buf) return bad(res, 'ยังไม่มีภาพ', 404);
   res.type('png').set('Cache-Control', 'public, max-age=86400').send(buf);
+}));
+
+// ---------- เล่นย้อนการวาด ----------
+// วันที่ยังวาดอยู่: ทุกคนดูแบบละเอียดได้ (แคนวาสเปิดให้ทุกคนเห็นอยู่แล้ว)
+// วันที่ปิดแล้ว: ละเอียดเฉพาะคนที่ซื้อภาพนั้นและผู้ดูแล คนอื่นได้แบบหยาบ 64×64 (ไม่เปิดเผยภาพที่ขาย)
+// ไม่บอกว่าใครวาดอะไร (เหมือนหน้าร้านที่บอกแค่รายชื่อและจำนวนพิกเซล)
+const coarseCache = new Map(); // day -> Buffer (เฉพาะวันที่ปิดแล้ว ซึ่งไม่เปลี่ยนอีก)
+api.get('/canvases/:day/replay', optionalAuth, rateLimit({ name: 'replay', max: 30, windowMs: 60e3 }), wrap(async (req, res) => {
+  const day = req.params.day;
+  if (!isDay(day)) return bad(res, 'วันที่ไม่ถูกต้อง');
+  const cv = (await q(`SELECT status, palette FROM canvases WHERE day=$1`, [day])).rows[0];
+  if (!cv) return bad(res, 'ไม่มีแคนวาสของวันนั้น', 404);
+  let full = cv.status === 'open' || req.user?.role === 'admin';
+  if (!full && req.user) full = (await q(
+    `SELECT 1 FROM orders WHERE day=$1 AND buyer_id=$2 AND status='paid' AND refunded_satang < amount_satang LIMIT 1`, [day, req.user.id])).rowCount > 0;
+  let ops;
+  if (full) ops = await loadOps(day);
+  else {
+    ops = coarseCache.get(day);
+    if (!ops) { ops = coarsen(await loadOps(day)); if (coarseCache.size > 200) coarseCache.clear(); coarseCache.set(day, ops); }
+  }
+  if (!ops.length) return bad(res, 'วันนี้ไม่มีประวัติการวาดให้เล่นย้อน', 404);
+  res.set('Cache-Control', 'private, no-store').json({
+    day, palette: cv.palette, mode: full ? 'full' : 'coarse', size: full ? 256 : 64, count: ops.length / 3, ops: ops.toString('base64'),
+  });
 }));
 
 // ---------- สคริปต์ Aseprite ----------
@@ -444,7 +476,8 @@ api.get('/orders/:id', requireAuth, rateLimit({ name: 'order', max: 60, windowMs
 api.get('/me/library', requireAuth, wrap(async (req, res) => {
   const { rows } = await q(
     `SELECT o.id, o.day, o.edition_no, o.paid_at, c.theme, c.theme_en,
-            (SELECT COUNT(*)::int FROM orders o2 WHERE o2.day=o.day AND o2.status='paid') AS edition_total
+            (SELECT COUNT(*)::int FROM orders o2 WHERE o2.day=o.day AND o2.status='paid') AS edition_total,
+            EXISTS (SELECT 1 FROM pixel_saves s WHERE s.day=o.day) AS has_replay
        FROM orders o JOIN canvases c ON c.day=o.day
       WHERE o.buyer_id=$1 AND o.status='paid' AND o.refunded_satang < o.amount_satang ORDER BY o.paid_at DESC`, [req.user.id]);
   res.json(rows.map(r => ({

@@ -160,6 +160,18 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_payment_intent TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS orders_stripe_session ON orders(stripe_session_id) WHERE stripe_session_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS orders_stripe_pi ON orders(stripe_payment_intent) WHERE stripe_payment_intent IS NOT NULL;
 
+-- ประวัติการวาดสำหรับเล่นย้อน: หนึ่งแถวต่อการกดบันทึกหนึ่งครั้ง ops = (x, y, สี) 3 ไบต์ต่อพิกเซล, สี 255 = ลบ
+-- kind = 'baseline' คือภาพที่วาดไว้ก่อนเริ่มบันทึกประวัติ (เก็บเป็นก้อนเดียว)
+CREATE TABLE IF NOT EXISTS pixel_saves (
+  id         BIGSERIAL PRIMARY KEY,
+  day        DATE NOT NULL REFERENCES canvases(day),
+  painter_id INTEGER REFERENCES users(id),
+  kind       TEXT NOT NULL DEFAULT 'save',
+  ops        BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS pixel_saves_day ON pixel_saves(day, id);
+
 -- รุ่นของโทเคนล็อกอิน: เพิ่มเลขเมื่อเปลี่ยนรหัสผ่าน โทเคนเก่าทุกอันจะใช้ไม่ได้ทันที
 ALTER TABLE users ADD COLUMN IF NOT EXISTS token_ver INTEGER NOT NULL DEFAULT 0;
 
