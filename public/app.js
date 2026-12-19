@@ -792,9 +792,9 @@ const protIO = 'IntersectionObserver' in window ? new IntersectionObserver(es =>
 function drawProtected(root) {
   root.querySelectorAll('canvas.prot[data-day]').forEach(el => (protIO ? protIO.observe(el) : paintProt(el)));
 }
-// โหลดภาพครั้งเดียวต่อแคนวาส: ภาพตัวอย่างมีลายน้ำ (ภาพหลักในร้าน) และภาพเล็ก 128 ไม่มีลายน้ำ (ภาพจำลองสินค้า)
+// โหลดภาพครั้งเดียวต่อแคนวาส: ภาพตัวอย่างมีลายน้ำ (ภาพหลักในร้าน) และภาพเต็ม 256 ไม่มีลายน้ำ (ภาพจำลองสินค้า)
 // เปลี่ยนเลขนี้เมื่อเปลี่ยนลายน้ำ เบราว์เซอร์ที่เก็บภาพเก่าไว้ (แคช 1 วัน) จะโหลดภาพใหม่
-const PREVIEW_VER = 'wm3', MOCK_VER = 'n1';
+const PREVIEW_VER = 'wm3', MOCK_VER = 'full1';
 const bmpCache = new Map();
 const loadBmp = (day, kind) => {
   const k = kind + ':' + day;
@@ -842,7 +842,7 @@ document.addEventListener('click', e => {
 });
 $('m3dD').addEventListener('close', () => { m3Close?.(); m3Close = null; });
 
-// ===== ภาพจำลองสินค้า: วาดรูปทรงเองบน canvas แล้ววางภาพเล็ก 128 ไม่มีลายน้ำลงไป (ไม่ใช่ไฟล์เต็ม) =====
+// ===== ภาพจำลองสินค้า: วาดรูปทรงเองบน canvas แล้ววางภาพเต็ม 256 ไม่มีลายน้ำลงไป =====
 const MOCKS = ['mug', 'tee', 'poster', 'phone', 'tote'];
 function mockRow(c) {
   if (!c.preview_url) return '';
@@ -853,7 +853,7 @@ const licLine = c => `<div class="lic mute">${esc(t('shop.licence', baht(c.comme
 function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function art(g, bmp, x, y, w, h, crop = false) {
   // crop = ตัดให้เต็มกรอบ (มือถือ) ไม่งั้นวางทั้งภาพตรงกลาง
-  // ภาพเล็ก 128 เป็นพิกเซลอาร์ต ขยายแบบคมชัด
+  // ภาพ 256 เป็นพิกเซลอาร์ต ขยายแบบคมชัด
   g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.imageSmoothingEnabled = false;
   if (crop) { const s = Math.max(w, h); g.drawImage(bmp, x + (w - s) / 2, y + (h - s) / 2, s, s); }
   else { const s = Math.min(w, h); g.drawImage(bmp, x + (w - s) / 2, y + (h - s) / 2, s, s); }

@@ -80,12 +80,11 @@ export function watermarkSvg(size) {
     `<g fill="#ffffff" fill-opacity="0.3">${uses}</g></g></svg>`);
 }
 
-// ภาพเล็กไม่มีลายน้ำ สำหรับวางในภาพจำลองสินค้าเท่านั้น: ย่อจาก 256 เหลือ 128 แบบเลือกพิกเซล (คมเป็นพิกเซลอาร์ต)
-// เหลือแค่หนึ่งในสี่ของพิกเซล ขยายกลับเป็นภาพเต็มที่ขายไม่ได้ (ภาพ 256 แบบคมชัดคือภาพเต็มที่ขาย จึงไม่ส่งขนาดนั้น)
-export const MOCK_SIZE = 128;
+// ภาพสำหรับวางบนภาพจำลองสินค้า: ภาพเต็ม 256x256 ไม่มีลายน้ำ (เจ้าของเว็บเลือกให้สินค้าคมเต็มที่)
+// หน้าเว็บขยายแบบคมชัด (nearest) ทุกพิกเซลจึงเป็นบล็อกคมบนสินค้า
+export const MOCK_SIZE = W;
 export async function renderMock(pixels, palette) {
-  const base = await renderCanvas(pixels, palette, W);
-  return sharp(base).resize(MOCK_SIZE, MOCK_SIZE, { kernel: 'nearest' }).png().toBuffer();
+  return renderCanvas(pixels, palette, MOCK_SIZE);
 }
 
 // ภาพตัวอย่างสำหรับหน้าร้าน (มีลายน้ำ)
