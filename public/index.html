@@ -48,6 +48,10 @@
       <button id="redo" data-i18n-title="tool.redoT" data-i18n-aria="tool.redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
       <button id="clearPending" data-i18n-title="tool.clearT" data-i18n-aria="tool.clear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
       <span class="sep"></span>
+      <button id="stampBtn" data-i18n-title="stamp.btnT" data-i18n-aria="stamp.btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></button>
+      <input type="file" id="stampFile" accept=".png,.gif,.webp,.jpg,.jpeg,.aseprite,.ase,image/*" hidden>
+      <button id="codeBtn" data-i18n-title="code.btnT" data-i18n-aria="code.btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="4" width="10" height="4" rx="1"/><path d="M15 6h2a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><path d="m10 12-2 2 2 2M14 12l2 2-2 2"/></svg></button>
+      <span class="sep"></span>
       <button id="zIn" data-i18n-title="tool.zIn" data-i18n-aria="tool.zIn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M8 11h6M11 8v6"/></svg></button>
       <span id="zLbl" class="zl">fit</span>
       <button id="zOut" data-i18n-title="tool.zOut" data-i18n-aria="tool.zOut"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M8 11h6"/></svg></button>
@@ -87,26 +91,10 @@
       <div class="cdbox"><span class="lbl" data-i18n="paint.closesIn">แคนวาสปิดในอีก</span><div id="cd" class="flip"></div></div>
       <div class="quota">
         <div class="qhead"><span><b id="used">0</b><small>/<span id="limit">–</span></small></span><span class="lbl" data-i18n="paint.pxToday">พิกเซลวันนี้</span></div>
-        <div id="meter" class="cells" aria-hidden="true"></div>
+        <div id="meter" class="qbar" aria-hidden="true"></div>
         <div class="lbl" id="pendingTx" data-i18n="paint.noChanges">ยังไม่มีการเปลี่ยนแปลง</div>
       </div>
       <button id="save" class="cta" disabled data-i18n="paint.save">บันทึกลงแคนวาส</button>
-      <div class="stampbox">
-        <button id="stampBtn" class="stamp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span data-i18n="stamp.btn">วางภาพลงแคนวาส</span></button>
-        <input type="file" id="stampFile" accept=".png,.gif,.webp,.jpg,.jpeg,.aseprite,.ase,image/*" hidden>
-        <p class="lbl" data-i18n="stamp.desc">PNG หรือ .aseprite</p>
-        <button id="codeBtn" class="stamp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13 6l-2 12"/></svg><span data-i18n="code.btn">วางโค้ดจาก Aseprite</span></button>
-        <details class="ase">
-          <summary data-i18n="ase.title">ใช้กับ Aseprite</summary>
-          <ol>
-            <li><a href="/daily-paint.lua" download data-i18n="ase.dl">ดาวน์โหลดสคริปต์ daily-paint.lua</a></li>
-            <li data-i18n="ase.s1">Aseprite › File › Scripts › Open Scripts Folder แล้ววางไฟล์ลงไป กด Rescan Scripts Folder</li>
-            <li data-i18n="ase.s2">File › Scripts › daily-paint ใส่เลข DAY (ว่าง = วันนี้) แล้วกด New canvas + palette</li>
-            <li data-i18n="ase.s3">วาดด้วย 8 สีของวันนั้น แล้วกด Export code (คัดลอกให้อัตโนมัติ)</li>
-            <li data-i18n="ase.s4">กลับมาที่นี่ กด “วางโค้ดจาก Aseprite” วางโค้ด แล้วกดบันทึก</li>
-          </ol>
-        </details>
-      </div>
       <div id="painters"></div>
       <details class="ov">
         <summary data-i18n="ov.title">ภาพอ้างอิง (Overlay)</summary>
@@ -244,6 +232,16 @@
     <p class="lbl" data-i18n="code.desc">โค้ดขึ้นต้นด้วย DP1; จากปุ่ม Export code ในสคริปต์</p>
     <textarea id="codeIn" rows="6" spellcheck="false" autocomplete="off" placeholder='[{"point":{"x":5,"y":67},"color":1}, ...]'></textarea>
     <button class="big" data-i18n="code.go">วางลงแคนวาส</button>
+    <details class="ase">
+      <summary data-i18n="ase.title">ใช้กับ Aseprite</summary>
+      <ol>
+        <li><a href="/daily-paint.lua" download data-i18n="ase.dl">ดาวน์โหลดสคริปต์ daily-paint.lua</a></li>
+        <li data-i18n="ase.s1">Aseprite › File › Scripts › Open Scripts Folder แล้ววางไฟล์ลงไป กด Rescan Scripts Folder</li>
+        <li data-i18n="ase.s2">File › Scripts › daily-paint ใส่เลข DAY (ว่าง = วันนี้) แล้วกด New canvas + palette</li>
+        <li data-i18n="ase.s3">วาดด้วย 8 สีของวันนั้น แล้วกด Export code (คัดลอกให้อัตโนมัติ)</li>
+        <li data-i18n="ase.s4">กลับมาที่นี่ วางโค้ดในช่องด้านบน กด “วางลงแคนวาส” แล้วกดบันทึก</li>
+      </ol>
+    </details>
     <button type="button" class="link" data-close data-i18n="close">ปิด</button>
   </form>
 </dialog>
