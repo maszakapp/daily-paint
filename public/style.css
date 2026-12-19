@@ -278,3 +278,29 @@ body.shield canvas.prot{filter:blur(18px);opacity:.25}
 .licopt>span{display:grid;gap:2px}
 .libmeta{margin:-2px 0 8px}
 .lic-b{display:block;text-align:center;margin-top:8px}
+
+/* ===== หน้าซื้อภาพ ===== */
+dialog.buy-d{width:min(480px,94vw);padding:22px}
+.buyhero{display:grid;grid-template-columns:150px 1fr;gap:14px;align-items:center}
+.buyhero>canvas.prot{width:150px;height:150px;border-radius:16px;image-rendering:pixelated;box-shadow:0 14px 30px -16px #000a}
+.buyinfo .tag{display:inline-block;font:900 11px/1 var(--disp);letter-spacing:.12em;background:var(--acc);color:var(--acc-ink);padding:6px 9px;border-radius:7px}
+.buyinfo h4{margin:6px 0 8px;font:800 22px/1.1 var(--disp)}
+.buymini{display:flex;gap:6px}
+.buymini canvas{width:56px;height:56px;border-radius:10px;background:var(--soft)}
+.gets{list-style:none;margin:2px 0;padding:12px 14px;display:grid;gap:6px;background:var(--soft);border-radius:16px;font-size:14px}
+.gets li{display:flex;gap:8px;align-items:flex-start}
+.gets li::before{content:"✓";flex:none;width:18px;height:18px;margin-top:2px;border-radius:50%;background:var(--acc);color:var(--acc-ink);font:700 11px/18px system-ui;text-align:center}
+.licopt{align-items:center}
+.licopt>span{flex:1}
+.licprice{font:800 18px/1 var(--disp);white-space:nowrap}
+.licopt:has(input:checked){background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.launchchip{display:inline-block;padding:6px 10px;border-radius:999px;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--ink);font-size:13px}
+.launchchip:empty{display:none}
+.paywith{margin-top:2px}
+.paym.pp{background:#ffc439;border-color:#ffc439;color:#111;align-items:center}
+.paym.pp:hover:not(:disabled){border-color:#e0a800;background:#ffb800}
+.paym.pp .lbl{color:#3b3b3b}
+.ppmark{font:italic 800 22px/1 system-ui,sans-serif;letter-spacing:-.02em}
+.ppmark i:first-child{color:#003087}.ppmark i:last-child{color:#009cde}
+.secure{display:flex;gap:6px;align-items:center;justify-content:center;margin:2px 0 0;text-align:center}
+@media (max-width:420px){.buyhero{grid-template-columns:112px 1fr}.buyhero>canvas.prot{width:112px;height:112px}.buymini canvas{width:44px;height:44px}}

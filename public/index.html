@@ -270,19 +270,27 @@
   </form>
 </dialog>
 
-<dialog id="methD" aria-labelledby="methT">
+<dialog id="methD" class="buy-d" aria-labelledby="methT">
   <div class="stack-f">
-    <div class="authtop"><h3 id="methT" style="flex:1;margin:0" data-i18n="pay.choose">เลือกวิธีจ่าย</h3><button type="button" class="x" data-close data-i18n-aria="close" aria-label="ปิด">✕</button></div>
-    <p class="lbl" data-i18n="pay.digital">คุณจะได้ไฟล์ภาพ PNG เท่านั้น ไม่มีสินค้าจริงจัดส่ง</p>
+    <div class="authtop"><h3 id="methT" style="flex:1;margin:0" data-i18n="pay.buyT">ซื้อภาพนี้</h3><button type="button" class="x" data-close data-i18n-aria="close" aria-label="ปิด">✕</button></div>
+    <div id="buyHero" class="buyhero"></div>
+    <ul class="gets">
+      <li data-i18n="pay.get1">ไฟล์ PNG ขนาด 2048×2048 พร้อมเลขฉบับ</li>
+      <li data-i18n="pay.get2">ดาวน์โหลดได้ทันทีในคลังภาพของฉัน</li>
+      <li data-i18n="pay.digital">คุณจะได้ไฟล์ภาพ PNG เท่านั้น ไม่มีสินค้าจริงจัดส่ง</li>
+    </ul>
     <fieldset class="licpick">
       <legend class="lbl" data-i18n="lic.choose">สิทธิ์การใช้ภาพ</legend>
-      <label class="licopt"><input type="radio" name="lic" value="personal" checked><span><b data-i18n="lic.personal">ใช้ส่วนตัว</b> <b id="licPP"></b><span class="lbl" data-i18n="lic.personalD">ใช้เอง พิมพ์ลงของใช้ของตัวเองได้ แต่ห้ามขาย</span></span></label>
-      <label class="licopt"><input type="radio" name="lic" value="commercial"><span><b data-i18n="lic.commercial">เชิงพาณิชย์</b> <b id="licCP"></b><span class="lbl" data-i18n="lic.commercialD">พิมพ์ลงสินค้าเพื่อขายได้</span></span></label>
+      <label class="licopt"><input type="radio" name="lic" value="personal" checked><span><b data-i18n="lic.personal">ใช้ส่วนตัว</b><span class="lbl" data-i18n="lic.personalD">ใช้เอง พิมพ์ลงของใช้ของตัวเองได้ แต่ห้ามขาย</span></span><b class="licprice" id="licPP"></b></label>
+      <label class="licopt"><input type="radio" name="lic" value="commercial"><span><b data-i18n="lic.commercial">เชิงพาณิชย์</b><span class="lbl" data-i18n="lic.commercialD">พิมพ์ลงสินค้าเพื่อขายได้</span></span><b class="licprice" id="licCP"></b></label>
       <a class="lbl" href="/terms#licence" target="_blank" rel="noopener" data-i18n="shop.licenceMore">อ่านเงื่อนไข</a>
     </fieldset>
+    <div id="buyLaunch"></div>
+    <div class="lbl paywith" data-i18n="pay.with">จ่ายด้วย</div>
+    <button type="button" id="mPayPal" class="paym pp"><b class="ppmark"><i>Pay</i><i>Pal</i></b><span class="lbl" id="mPayPalDesc">จ่ายด้วยบัญชี PayPal หรือบัตรผ่าน PayPal</span></button>
     <button type="button" id="mPP" class="paym"><b data-i18n="pay.mPP">PromptPay</b><span class="lbl" id="mPPDesc">สแกน QR ด้วยแอปธนาคาร</span></button>
     <button type="button" id="mCard" class="paym"><b data-i18n="pay.mCard">บัตรเครดิต / เดบิต</b><span class="lbl" id="mCardDesc">Visa, Mastercard, JCB ผ่าน Omise</span></button>
-    <button type="button" id="mPayPal" class="paym"><b>PayPal</b><span class="lbl" id="mPayPalDesc">จ่ายด้วยบัญชี PayPal หรือบัตรผ่าน PayPal</span></button>
+    <p class="lbl secure"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 1 1 6 0v3H9z"/></svg><span data-i18n="pay.secure">การจ่ายเงินทำผ่าน PayPal หรือผู้ให้บริการชำระเงิน เราไม่เห็นข้อมูลบัตรของคุณ</span></p>
   </div>
 </dialog>
 
