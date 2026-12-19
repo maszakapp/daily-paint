@@ -11,6 +11,7 @@ const triples = b => Array.from({ length: b.length / 3 }, (_, i) => [b[i * 3], b
 
 // replay.js โหลด db.js ซึ่งอ่าน DATABASE_URL ตอนโหลด จึงต้องตั้งค่าก่อน import
 if (DB) process.env.DATABASE_URL = DB;
+  process.env.AUTO_CLOSE = 'on'; // เทสต์นี้ปิดวันด้วยงานเที่ยงคืนแบบเดิม
 process.env.JWT_SECRET = 'replay-test-secret';
 process.env.STORAGE_DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'paint-replay-'));
 const { coarsen, encodeOps, ERASE, seedReplayBaselines, compactSaves } = await import('../src/replay.js');

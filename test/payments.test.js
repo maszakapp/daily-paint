@@ -10,7 +10,7 @@ const DB = process.env.TEST_DATABASE_URL;
 
 test('จ่ายด้วยบัตรและ PayPal', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, async t => {
   Object.assign(process.env, {
-    DATABASE_URL: DB, REVENUE_SHARE: 'on', JWT_SECRET: 'pay-test-secret', MIN_PAYOUT_SATANG: '100',
+    DATABASE_URL: DB, AUTO_CLOSE: 'on', REVENUE_SHARE: 'on', JWT_SECRET: 'pay-test-secret', MIN_PAYOUT_SATANG: '100',
     PUBLIC_URL: 'https://paint.example', OMISE_SECRET_KEY: 'skey_live_fake', OMISE_PUBLIC_KEY: 'pkey_live_fake',
     OMISE_WEBHOOK_SECRET: Buffer.from('x').toString('base64'),
     PAYPAL_CLIENT_ID: 'pp-client', PAYPAL_CLIENT_SECRET: 'pp-secret', PAYPAL_MODE: 'live', PAYPAL_WEBHOOK_ID: 'WH-TEST',

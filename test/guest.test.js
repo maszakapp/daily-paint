@@ -9,7 +9,7 @@ import path from 'node:path';
 const DB = process.env.TEST_DATABASE_URL;
 
 test('เลเยอร์แขก', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, async t => {
-  Object.assign(process.env, { DATABASE_URL: DB, JWT_SECRET: 'guest-test-secret' });
+  Object.assign(process.env, { DATABASE_URL: DB, JWT_SECRET: 'guest-test-secret', AUTO_CLOSE: 'on' }); // ปิดวันแบบเดิมเพื่อทดสอบการล้างเลเยอร์แขก
   process.env.STORAGE_DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'paint-guest-'));
   const { pool } = await import('../src/db.js');
   await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
@@ -49,7 +49,9 @@ test('เลเยอร์แขก', { skip: !DB && 'ไม่มี TEST_DATA
       const rows = (await pool.query(`SELECT x,y,color,user_id FROM guest_pixels ORDER BY x`)).rows;
       assert.deepEqual(rows.map(r => [r.x, r.y, r.color, r.user_id]), [[0, 0, 3, g1.user.id], [5, 5, 4, g2.user.id]]);
       assert.equal((await call('/api/canvas/today/guest-pixels', { method: 'POST', token: g1.token, body: { set: Array.from({ length: 20001 }, (_, i) => [i % 256, (i >> 8) % 256, 1]) } })).status, 400);
-      assert.equal((await call('/api/canvas/today/guest-pixels', { method: 'POST', token: g1.token, body: { set: [[1, 1, 15]], day } })).status, 409); // สีเกินจานสี
+      // สีเกินจานสี (จานสีสุ่มได้ 8–16 สี จึงใช้เลขถัดจากสีสุดท้าย)
+      const n = (await call('/api/canvas/today')).data.palette.length;
+      if (n < 16) assert.equal((await call('/api/canvas/today/guest-pixels', { method: 'POST', token: g1.token, body: { set: [[1, 1, n]], day } })).status, 409);
       assert.equal((await call('/api/canvas/today/guest-pixels', { method: 'POST', token: g1.token, body: { set: [[1, 1, 1]], day: '2020-01-01' } })).status, 409);
     });
 
