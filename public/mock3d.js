@@ -24,7 +24,7 @@ export function makeTexture(src) {
   }
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.NearestFilter; // พิกเซลอาร์ต: ขยายแบบคมชัด ไม่เบลอ
   tex.generateMipmaps = true;
   tex.anisotropy = 4;
   tex.needsUpdate = true;
