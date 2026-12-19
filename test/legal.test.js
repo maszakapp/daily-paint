@@ -27,6 +27,9 @@ test('หน้า /privacy และ /terms', async () => {
     assert.doesNotMatch(terms, /90%|<!--/);
     assert.match(terms, /เงินจากการขายภาพเข้าเว็บทั้งหมด/);
     assert.match(terms, /all money from picture sales goes to the site/);
+    assert.doesNotMatch(terms, /แบ่งรายได้ให้คุณตามข้อ 5|sharing the revenue with you/);
+    assert.match(terms, /ตอนนี้เว็บไม่ได้แบ่งรายได้จากการขายให้นักวาด/);
+    assert.match(terms, /the site doesn't share sales revenue with painters \(see section 5\)/);
     const privacy = await (await fetch(base + '/privacy')).text();
     assert.doesNotMatch(privacy, /PromptPay สำหรับรับเงิน|payout requests|<!--/);
     // เปิดการแบ่งรายได้: กลับมาแสดงส่วนแบ่ง 90% และการถอนขั้นต่ำ
@@ -35,7 +38,9 @@ test('หน้า /privacy และ /terms', async () => {
     terms = await (await fetch(base + '/terms')).text();
     assert.match(terms, /90%/);
     assert.match(terms, /100 THB/);
-    assert.doesNotMatch(terms, /เงินจากการขายภาพเข้าเว็บทั้งหมด|<!--/);
+    assert.doesNotMatch(terms, /เงินจากการขายภาพเข้าเว็บทั้งหมด|ไม่ได้แบ่งรายได้จากการขายให้นักวาด|<!--/);
+    assert.match(terms, /แบ่งรายได้ให้คุณตามข้อ 5/);
+    assert.match(terms, /sharing the revenue with you as described in section 5\./);
     assert.match(await (await fetch(base + '/privacy')).text(), /PromptPay สำหรับรับเงิน/);
     config.revenueShare = false;
     // หน้าเว็บหลักมีลิงก์ไปทั้งสองหน้า
