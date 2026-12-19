@@ -11,7 +11,7 @@ const WHSEC = 'whsec_test_secret';
 
 test('Stripe Checkout', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, async t => {
   Object.assign(process.env, {
-    DATABASE_URL: DB, JWT_SECRET: 'stripe-test-secret', MIN_PAYOUT_SATANG: '100', DAILY_PIXEL_LIMIT: '100',
+    DATABASE_URL: DB, JWT_SECRET: 'stripe-test-secret', MIN_PAYOUT_SATANG: '100',
     PUBLIC_URL: 'https://paint.example', OMISE_SECRET_KEY: 'skey_test_fake', OMISE_PUBLIC_KEY: 'pkey_test_fake',
     STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_PUBLISHABLE_KEY: 'pk_test_fake', STRIPE_WEBHOOK_SECRET: WHSEC,
     PAYPAL_CLIENT_ID: '', PAYPAL_CLIENT_SECRET: '',

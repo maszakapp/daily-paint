@@ -138,11 +138,16 @@ function usedCount() {
 }
 function stats() {
   if (!canvas) return;
-  const n = usedCount(), lim = canvas.limit || 10000;
-  $('used').textContent = n.toLocaleString(); $('limit').textContent = lim.toLocaleString();
+  // ไม่มีโควตา: แถบแสดงสัดส่วนพิกเซลของฉันเทียบกับพิกเซลทั้งหมดบนแคนวาส (ส่วนแบ่งรายได้ถ้าปิดวันตอนนี้)
+  const n = usedCount();
+  let total = 0;
+  for (const [i] of server) if (!pending.has(i)) total++;
+  for (const [, c] of pending) if (c >= 0) total++;
+  $('used').textContent = n.toLocaleString();
   const m = $('meter');
   if (!m.firstChild) m.innerHTML = '<i></i>';
-  m.firstChild.style.width = (n ? Math.max(1, Math.min(100, n / lim * 100)) : 0) + '%';
+  m.firstChild.style.width = (n && total ? Math.max(1, Math.min(100, n / total * 100)) : 0) + '%';
+  m.title = total ? t('paint.share', (n / total * 100).toFixed(1)) : '';
   const ch = pending.size;
   $('pendingTx').textContent = ch ? t('paint.pending', ch.toLocaleString()) : t('paint.noChanges');
   const canPaint = me && (me.role === 'painter' || me.role === 'admin') && canvas.status === 'open';
@@ -214,7 +219,7 @@ new ResizeObserver(() => { if (!zoom) applyZoom(); }).observe($('stage'));
 // ================= เครื่องมือวาด (แบบ Aseprite) =================
 // stroke = Map(ตำแหน่ง -> ค่าเดิมใน pending ก่อนเริ่มการกระทำนี้) ใช้ทั้งย้อนกลับและพรีวิวรูปทรง
 let pixelPerfect = true, shapeFill = false, symX = false, symY = false;
-let used = 0, usedStart = 0, limitWarn = 0;
+let used = 0, usedStart = 0;
 let op = null;            // การกระทำที่กำลังทำ: {kind, x0, y0, ...}
 let sel = null;           // พื้นที่ที่เลือก {x0,y0,x1,y1} (รวมขอบ)
 function cell(e) { const r = cv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) * W / r.width), Math.floor((e.clientY - r.top) * W / r.height)]; }
@@ -244,10 +249,6 @@ function paintAt(x, y, erase, col = color) {
   }
   const cur = colorAt(i), mine = isMine(i);
   if (cur === col && mine) return;
-  if (!mine && used >= (canvas.limit || 10000)) {
-    if (Date.now() - limitWarn > 3000) { limitWarn = Date.now(); toast(t('paint.quota'), true); }
-    return;
-  }
   const sv = server.get(i);
   change(i, sv && sv.p === me.id && sv.c === col ? undefined : col);
 }
@@ -320,10 +321,8 @@ function bucket(x, y) {
   const start = y * W + x, target = colorAt(start);
   if (target === color) return;
   const seen = new Uint8Array(W * W), q = [start]; seen[start] = 1;
-  const lim = canvas.limit || 10000;
   while (q.length) {
     const i = q.pop(), px = i % W, py = i >> 8;
-    if (used >= lim && !isMine(i)) { if (Date.now() - limitWarn > 3000) { limitWarn = Date.now(); toast(t('paint.quota'), true); } break; }
     plot(px, py, false);
     for (const [nx, ny] of [[px + 1, py], [px - 1, py], [px, py + 1], [px, py - 1]]) {
       if (!inside(nx, ny)) continue;
