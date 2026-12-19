@@ -114,6 +114,8 @@ const D = {
   'adm.commercial': ['ราคาสิทธิ์เชิงพาณิชย์ (บาท)', 'Commercial licence price (THB)'],
   'shop.licenceMore': ['อ่านเงื่อนไข', 'Read the terms'],
   'mock.title': ['ตัวอย่างการนำไปใช้', 'Ideas for using the picture'],
+  'mock.drag': ['ลากเพื่อหมุนดู ภาพบนสินค้าเป็นภาพตัวอย่างขนาดเล็ก', 'Drag to turn it around. The picture on the product is a small preview.'],
+  'mock.open': ['ดูแบบ 3D: {n}', 'View in 3D: {n}'],
   'mock.mug': ['แก้วกาแฟ', 'Mug'], 'mock.tee': ['เสื้อยืด', 'T-shirt'], 'mock.poster': ['โปสเตอร์ใส่กรอบ', 'Framed poster'],
   'mock.phone': ['วอลเปเปอร์มือถือ', 'Phone wallpaper'], 'mock.tote': ['กระเป๋าผ้า', 'Tote bag'],
   'shop.buy': ['ซื้อ {n}', 'Buy {n}'], 'shop.closed': ['ปิดการขายแล้ว', 'Sale ended'], 'shop.onSale': ['เปิดขายอยู่', 'On sale now'], 'shop.endsIn': ['ปิดขายในอีก {n}', 'Sale ends in {n}'],

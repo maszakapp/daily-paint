@@ -13,7 +13,7 @@ import { paypalEnabled, createPaypalOrder, syncPaypalOrder, verifyPaypalWebhook,
 import { stripeEnabled, createStripeSession, syncStripeOrder, verifyStripeSignature, orderForStripeEvent } from './stripe.js';
 import { applyCharge } from './payments.js';
 import * as storage from './storage.js';
-import { renderLive, renderCanvas, renderPreview, bgIndex } from './render.js';
+import { renderLive, renderCanvas, renderPreview, renderMock, bgIndex } from './render.js';
 import { recordSave, replayData, ERASE } from './replay.js';
 import { rateLimit, loginLocked, loginFailed, loginOk } from './security.js';
 import { START_DAY } from './config.js';
@@ -322,6 +322,24 @@ api.get('/canvases/:day/preview.png', wrap(async (req, res) => {
   if (!isDay(req.params.day)) return bad(res, 'วันที่ไม่ถูกต้อง');
   const buf = await canvasImage(req.params.day, 'preview');
   if (!buf) return bad(res, 'ยังไม่มีภาพ', 404);
+  res.type('png').set('Cache-Control', 'public, max-age=86400').send(buf);
+}));
+
+// ภาพเล็กไม่มีลายน้ำสำหรับภาพจำลองสินค้า (128 พิกเซล ย่อแบบเฉลี่ยสี) เฉพาะแคนวาสที่จบแล้ว
+const mockCache = new Map();
+api.get('/canvases/:day/mock.png', wrap(async (req, res) => {
+  const day = req.params.day;
+  if (!isDay(day)) return bad(res, 'วันที่ไม่ถูกต้อง');
+  const cv = (await q(`SELECT palette, status, rev FROM canvases WHERE day=$1`, [day])).rows[0];
+  if (!cv || cv.status === 'open') return bad(res, 'ยังไม่มีภาพ', 404);
+  const ck = `${day}:${cv.rev}`;
+  let buf = mockCache.get(ck);
+  if (!buf) {
+    const px = (await q(`SELECT x,y,color FROM pixels WHERE day=$1`, [day])).rows;
+    buf = await renderMock(px, cv.palette);
+    if (mockCache.size > 50) mockCache.clear();
+    mockCache.set(ck, buf);
+  }
   res.type('png').set('Cache-Control', 'public, max-age=86400').send(buf);
 }));
 

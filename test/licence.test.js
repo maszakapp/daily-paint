@@ -63,6 +63,19 @@ test('สิทธิ์ใช้ส่วนตัวและเชิงพ�
     await tick(Date.now() + 864e5);
     const cv = (await call('/api/canvases')).data.find(c => c.day === day);
 
+    await t.test('ภาพจำลอง: mock.png ไม่มีลายน้ำ ขนาดเล็ก 128 ภาพหลักในร้านยังมีลายน้ำ 512', async () => {
+      const sharp = (await import('sharp')).default;
+      const r = await realFetch(`${base}/api/canvases/${day}/mock.png`);
+      assert.equal(r.status, 200);
+      const m = await sharp(Buffer.from(await r.arrayBuffer())).metadata();
+      assert.deepEqual([m.width, m.height], [128, 128]);
+      const p = await sharp(Buffer.from(await (await realFetch(`${base}/api/canvases/${day}/preview.png`)).arrayBuffer())).metadata();
+      assert.equal(p.width, 512);
+      // แคนวาสที่ยังวาดอยู่ไม่มี mock.png
+      const { currentDay } = await import('../src/jobs.js');
+      assert.equal((await realFetch(`${base}/api/canvases/${await currentDay()}/mock.png`)).status, 404);
+    });
+
     await t.test('ซื้อแบบใช้ส่วนตัวได้ราคาเปิดตัว แบบเชิงพาณิชย์ได้ 499 บาท สิทธิ์ผิดถูกปฏิเสธ', async () => {
       assert.equal((await call(`/api/canvases/${day}/buy`, { method: 'POST', token: buyer.token, body: { method: 'promptpay', licence: 'resale' } })).status, 400);
       assert.equal((await call(`/api/canvases/${day}/buy`, { method: 'POST', token: buyer.token, body: { method: 'promptpay', licence: 'commercial', amount_satang: 100 } })).status, 200);

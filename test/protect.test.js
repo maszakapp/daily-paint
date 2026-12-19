@@ -20,7 +20,8 @@ test('ภาพในร้านกันเซฟง่ายๆ ไว้', a
   assert.match(css, /body\.shield canvas\.prot\{filter:blur/);
   assert.match(css, /@media print\{canvas\.prot\{visibility:hidden\}\}/);
   // หน้าวาดและคลังภาพของคนที่ซื้อแล้วไม่ถูกแตะ
-  assert.ok(!/class="[^"]*prot/.test(await read('index.html')));
+  // (ยกเว้นตัวดูภาพจำลอง 3D ของร้าน ซึ่งกันเซฟเหมือนภาพในร้าน)
+  assert.ok(!/class="[^"]*prot/.test((await read('index.html')).replace('<canvas id="m3dCv" class="prot"', '')));
   const lib = app.slice(app.indexOf("const L = $('libL')"));
   assert.match(lib, /<img src="\$\{esc\(x\.preview_url\)\}"/);
 });
