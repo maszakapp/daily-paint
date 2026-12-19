@@ -766,14 +766,14 @@ async function showShop() {
         <div><span class="tag">DAY ${c.number} · ${esc(t('shop.onSale'))}</span><h4>${esc(themeOf(c))}</h4>
         <div class="meta mute" style="margin:0 0 6px"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
         <div class="who mute" style="margin:0 0 18px">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
-        <button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button>${launchTag(c, 'margin-top:10px')}${replayBtn(c)}<div class="palx lbl">${palLinks(c.day)}</div></div></div>`;
+        <button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}" data-cprice="${Number(c.commercial_price_satang)}">${t('shop.buy', baht(c.price_satang))}</button>${launchTag(c, 'margin-top:10px')}${licLine(c)}${replayBtn(c)}<div class="palx lbl">${palLinks(c.day)}</div></div>${mockRow(c)}</div>`;
       return `<div class="card">${protImg(c)}
         <h4>DAY ${c.number} · ${esc(themeOf(c))}</h4>
         <div class="meta mute"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
         <div class="who mute">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
         ${replayBtn(c)}
         <div class="palx lbl">${palLinks(c.day)}</div>
-        ${onSale ? `<button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button>${launchTag(c)}` : '<div class="mute">' + t('shop.closed') + '</div>'}</div>`;
+        ${onSale ? `<button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}" data-cprice="${Number(c.commercial_price_satang)}">${t('shop.buy', baht(c.price_satang))}</button>${launchTag(c)}${licLine(c)}` : '<div class="mute">' + t('shop.closed') + '</div>'}${mockRow(c)}</div>`;
     }).join('');
     drawProtected(L);
   } catch (e) { L.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
@@ -792,15 +792,74 @@ const protIO = 'IntersectionObserver' in window ? new IntersectionObserver(es =>
 function drawProtected(root) {
   root.querySelectorAll('canvas.prot[data-day]').forEach(el => (protIO ? protIO.observe(el) : paintProt(el)));
 }
+// โหลดภาพตัวอย่าง (มีลายน้ำ) ครั้งเดียวต่อแคนวาส ใช้ทั้งภาพหลักและภาพจำลองสินค้า
+const previewBmp = new Map();
+const loadPreview = day => {
+  if (!previewBmp.has(day)) previewBmp.set(day, fetch(`/api/canvases/${encodeURIComponent(day)}/preview.png`).then(r => r.blob()).then(b => createImageBitmap(b)));
+  return previewBmp.get(day);
+};
 async function paintProt(el) {
   const day = el.dataset.day; if (!day) return;
   try {
-    const blob = await (await fetch(`/api/canvases/${encodeURIComponent(day)}/preview.png`)).blob();
-    const bmp = await createImageBitmap(blob);
+    const bmp = await loadPreview(day);
     const g = el.getContext('2d'); g.imageSmoothingEnabled = false;
-    g.drawImage(bmp, 0, 0, el.width, el.height);
+    if (el.dataset.mock) drawMock(g, el.dataset.mock, bmp, el.width, el.height);
+    else g.drawImage(bmp, 0, 0, el.width, el.height);
     el.removeAttribute('data-day');
   } catch { /* โหลดไม่ได้ก็เว้นว่างไว้ */ }
+}
+
+// ===== ภาพจำลองสินค้า: วาดรูปทรงเองบน canvas แล้ววางภาพตัวอย่างมีลายน้ำลงไป (ไม่ใช่ไฟล์เต็ม) =====
+const MOCKS = ['mug', 'tee', 'poster', 'phone', 'tote'];
+function mockRow(c) {
+  if (!c.preview_url) return '';
+  return `<div class="mocks" role="list" aria-label="${esc(t('mock.title'))}">${MOCKS.map(m =>
+    `<figure role="listitem"><canvas class="prot mock" width="240" height="240" data-day="${esc(c.day)}" data-mock="${m}" role="img" aria-label="${esc(t('mock.' + m))}"></canvas><figcaption>${esc(t('mock.' + m))}</figcaption></figure>`).join('')}</div>`;
+}
+const licLine = c => `<div class="lic mute">${esc(t('shop.licence', baht(c.commercial_price_satang)))} <a href="/terms#licence">${esc(t('shop.licenceMore'))}</a></div>`;
+function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function art(g, bmp, x, y, w, h, crop = false) {
+  // crop = ตัดให้เต็มกรอบ (มือถือ) ไม่งั้นวางทั้งภาพตรงกลาง
+  g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.imageSmoothingEnabled = false;
+  if (crop) { const s = Math.max(w, h); g.drawImage(bmp, x + (w - s) / 2, y + (h - s) / 2, s, s); }
+  else { const s = Math.min(w, h); g.drawImage(bmp, x + (w - s) / 2, y + (h - s) / 2, s, s); }
+  g.restore();
+}
+function drawMock(g, kind, bmp, W, H) {
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = '#efece6'; g.fillRect(0, 0, W, H);
+  g.lineJoin = 'round';
+  if (kind === 'mug') {
+    g.strokeStyle = '#d9d4cb'; g.lineWidth = 16; g.beginPath(); g.arc(178, 122, 30, -Math.PI / 2, Math.PI / 2); g.stroke();
+    g.fillStyle = '#ffffff'; rrect(g, 48, 58, 128, 140, 14); g.fill();
+    g.fillStyle = '#e8e4dd'; g.beginPath(); g.ellipse(112, 60, 64, 9, 0, 0, Math.PI * 2); g.fill();
+    art(g, bmp, 68, 84, 88, 88);
+    g.fillStyle = 'rgba(0,0,0,.06)'; g.fillRect(150, 66, 26, 128);
+  } else if (kind === 'tee') {
+    g.fillStyle = '#ffffff'; g.strokeStyle = '#d9d4cb'; g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(86, 36); g.quadraticCurveTo(120, 56, 154, 36); g.lineTo(206, 62); g.lineTo(190, 104); g.lineTo(168, 94);
+    g.lineTo(168, 210); g.lineTo(72, 210); g.lineTo(72, 94); g.lineTo(50, 104); g.lineTo(34, 62); g.closePath();
+    g.fill(); g.stroke();
+    art(g, bmp, 88, 76, 64, 64);
+  } else if (kind === 'poster') {
+    g.fillStyle = '#dfe6e3'; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(58, 34, 132, 168);
+    g.fillStyle = '#2b2b2b'; g.fillRect(52, 28, 132, 168);
+    g.fillStyle = '#fbfaf7'; g.fillRect(60, 36, 116, 152);
+    art(g, bmp, 72, 56, 92, 92);
+    g.fillStyle = '#c9c2b6'; g.fillRect(0, 212, W, 28);
+  } else if (kind === 'phone') {
+    g.fillStyle = '#1b1b1d'; rrect(g, 72, 14, 96, 212, 18); g.fill();
+    g.save(); rrect(g, 78, 20, 84, 200, 13); g.clip(); art(g, bmp, 78, 20, 84, 200, true); g.restore();
+    g.fillStyle = '#1b1b1d'; rrect(g, 106, 26, 28, 8, 4); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.font = '600 18px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('9:41', 120, 62);
+  } else if (kind === 'tote') {
+    g.strokeStyle = '#cdbf9f'; g.lineWidth = 8; g.beginPath(); g.arc(98, 74, 22, Math.PI, 0); g.stroke(); g.beginPath(); g.arc(142, 74, 22, Math.PI, 0); g.stroke();
+    g.fillStyle = '#e9dfc7'; g.fillRect(52, 72, 136, 150);
+    g.fillStyle = 'rgba(0,0,0,.05)'; g.fillRect(52, 72, 136, 8);
+    art(g, bmp, 76, 100, 88, 88);
+  }
 }
 // คลิกขวา ลากภาพ เลือกข้อความ และกดค้างบนมือถือ (Android เปิดเมนูผ่าน contextmenu, iOS ปิดด้วย CSS)
 for (const ev of ['contextmenu', 'dragstart', 'selectstart']) document.addEventListener(ev, e => { if (e.target.closest?.('.prot')) e.preventDefault(); });
@@ -867,6 +926,10 @@ $('shopL').onclick = async e => {
   try {
     const c = await payConfig(true);
     buyDay = b.dataset.buy;
+    // ราคาตามสิทธิ์: ใช้ส่วนตัว (ราคาตอนนี้) หรือเชิงพาณิชย์ เริ่มที่ใช้ส่วนตัวทุกครั้ง
+    buyPrices = { personal: +b.dataset.price, commercial: +b.dataset.cprice };
+    $('licPP').textContent = baht(buyPrices.personal); $('licCP').textContent = baht(buyPrices.commercial);
+    document.querySelector('input[name="lic"][value="personal"]').checked = true;
     $('mPP').hidden = !c.promptpay; $('mCard').hidden = !c.card; $('mPayPal').hidden = !c.paypal;
     // บอกผู้ซื้อว่าจ่ายผ่านใคร (Stripe มี Apple Pay / Google Pay ด้วย)
     $('mCardDesc').textContent = t(c.card_gateway === 'stripe' ? 'pay.mCarddS' : 'pay.mCardd');
@@ -879,7 +942,9 @@ $('shopL').onclick = async e => {
     $('methD').showModal();
   } catch (er) { toast(er.message, true); } finally { b.disabled = false; }
 };
-const buy = body => api(`/canvases/${buyDay}/buy`, { method: 'POST', body });
+let buyPrices = {};
+const licPicked = () => document.querySelector('input[name="lic"]:checked')?.value || 'personal';
+const buy = body => api(`/canvases/${buyDay}/buy`, { method: 'POST', body: { ...body, licence: licPicked() } });
 // Stripe: ไปจ่ายที่หน้าของ Stripe แล้วกลับมาที่ #paid=...
 const goStripe = async method => { const o = await buy({ method }); location.href = o.checkout_url; };
 $('mPP').onclick = async () => {
@@ -904,11 +969,10 @@ $('mCard').onclick = async () => {
   try {
     const c = await payConfig();
     if (c.card_gateway === 'stripe') { await goStripe('card'); return; }
-    const item = document.querySelector(`[data-buy="${CSS.escape(buyDay)}"]`);
     await loadOmise();
     OmiseCard.configure({ publicKey: c.omise_public_key });
     OmiseCard.open({
-      amount: Number(item?.dataset.price) || 0, currency: 'THB', frameLabel: 'Daily Paint', submitLabel: t('pay.cardGo'),
+      amount: Number(buyPrices[licPicked()]) || 0, currency: 'THB', frameLabel: 'Daily Paint', submitLabel: t('pay.cardGo'),
       defaultPaymentMethod: 'credit_card', otherPaymentMethods: [], locale: I18N.lang === 'en' ? 'en' : 'th',
       onCreateTokenSuccess: async token => {
         try {
@@ -933,7 +997,8 @@ async function showLibrary() {
     const list = await api('/me/library');
     L.innerHTML = list.length ? list.map(x => `<div class="card"><img src="${esc(x.preview_url)}" alt="DAY ${x.number}" loading="lazy">
       <h4>DAY ${x.number} · ${esc(themeOf(x))}</h4><div class="mute" style="margin-bottom:8px">${x.test_mode ? t('lib.test') : t('lib.edition', { a: x.edition_no, b: x.edition_total })}</div>
-      <a class="btn big" href="${esc(x.download_url)}">${t('pay.download')}</a>${replayBtn(x)}</div>`).join('')
+      <div class="libmeta lbl">${esc(t(x.licence === 'commercial' ? 'lic.commercial' : 'lic.personal'))} · ${esc(t('lib.order', x.id))} · ${esc(x.buyer_name)}</div>
+      <a class="btn big" href="${esc(x.download_url)}">${t('pay.download')}</a><a class="ghost lic-b" href="${esc(x.licence_url)}" target="_blank" rel="noopener">${t('lib.licence')}</a>${replayBtn(x)}</div>`).join('')
       : '<p class="empty">' + t('lib.empty') + ' <a href="#shop" style="color:#fff">' + t('nav.shop') + '</a></p>';
   } catch (e) { L.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
 }
@@ -1057,6 +1122,7 @@ let admCur = null;
 function fillThemeForm(c) {
   $('thIn').value = c.theme; $('thEnIn').value = c.theme_en || ''; $('prIn').value = c.regular_price_satang / 100;
   $('lpIn').value = c.launch_price_satang ? c.launch_price_satang / 100 : '';
+  $('cpIn').value = c.commercial_price_satang / 100;
   $('lpHint').textContent = t('adm.launchHint', c.launch_hours);
   // ภาพที่ขายอยู่แก้ได้แค่ราคา
   const open = c.status === 'open';
@@ -1068,7 +1134,7 @@ $('reroll').onclick = async () => { try { fillThemeForm(await api('/admin/canvas
 const lpVal = () => ($('lpIn').value.trim() ? Math.round(+$('lpIn').value * 100) : null);
 $('thF').onsubmit = async e => {
   e.preventDefault();
-  const body = { price_satang: Math.round(+$('prIn').value * 100), launch_price_satang: lpVal() };
+  const body = { price_satang: Math.round(+$('prIn').value * 100), launch_price_satang: lpVal(), commercial_price_satang: Math.round(+$('cpIn').value * 100) };
   if (!$('thIn').disabled) Object.assign(body, { theme: $('thIn').value, theme_en: $('thEnIn').value });
   try { fillThemeForm(await api('/admin/canvases/' + $('thDay').value, { method: 'PATCH', body })); toast(t('adm.themeOk')); } catch (er) { toast(er.message, true); }
 };
@@ -1077,7 +1143,7 @@ $('finF').onsubmit = async e => {
   e.preventDefault();
   if (!admCur || !confirm(t('adm.finishConfirm', admCur.number))) return;
   const body = { theme: $('nxIn').value, theme_en: $('nxEnIn').value };
-  if ($('thDay').value === admCur.day) Object.assign(body, { price_satang: Math.round(+$('prIn').value * 100), launch_price_satang: lpVal() });
+  if ($('thDay').value === admCur.day) Object.assign(body, { price_satang: Math.round(+$('prIn').value * 100), launch_price_satang: lpVal(), commercial_price_satang: Math.round(+$('cpIn').value * 100) });
   try {
     const r = await api(`/admin/canvases/${admCur.day}/finish`, { method: 'POST', body });
     toast(t('adm.finishOk', { a: r.finished.number, b: r.next.number }));

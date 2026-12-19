@@ -257,3 +257,17 @@ canvas.prot{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none
 /* เบลอเมื่อหน้าเว็บไม่ได้อยู่ข้างหน้าหรือกด PrintScreen และไม่พิมพ์ออกเครื่องพิมพ์ */
 body.shield canvas.prot{filter:blur(18px);opacity:.25}
 @media print{canvas.prot{visibility:hidden}}
+/* ภาพจำลองสินค้า: แถวเลื่อนแนวนอน (ปัดได้บนมือถือ) */
+.mocks{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 2px 4px;margin:6px 0 0;-webkit-overflow-scrolling:touch}
+.mocks figure{flex:0 0 112px;margin:0;scroll-snap-align:start;text-align:center}
+.gal .mocks canvas.prot{width:112px;height:112px;border-radius:10px;image-rendering:auto;background:#efece6}
+.mocks figcaption{font-size:12px;color:var(--mute,#777);margin-top:4px}
+.gal .feature .mocks{grid-column:1/-1}
+.lic{font-size:13px;margin-top:8px}
+.licpick{border:0;padding:0;margin:0 0 4px;display:grid;gap:8px}
+.licopt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1.5px solid var(--line,#ddd);border-radius:14px;cursor:pointer}
+.licopt:has(input:checked){border-color:var(--acc,#f60)}
+.licopt input{margin-top:4px}
+.licopt>span{display:grid;gap:2px}
+.libmeta{margin:-2px 0 8px}
+.lic-b{display:block;text-align:center;margin-top:8px}

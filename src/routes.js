@@ -33,6 +33,9 @@ const editableDay = async d => mayCreate(d) || (await q(`SELECT 1 FROM canvases 
 // ราคาตอนนี้: ราคาเปิดตัวใน launchHours ชั่วโมงแรกหลังจบแคนวาส แล้วเป็นราคาปกติ
 const launchEndsMs = cv => cv.launch_price_satang && cv.locked_at ? new Date(cv.locked_at).getTime() + config.launchHours * 3600e3 : 0;
 const priceNow = (cv, now = Date.now()) => (now < launchEndsMs(cv) ? cv.launch_price_satang : cv.price_satang);
+// สิทธิ์เชิงพาณิชย์: ราคาเดียว (ว่าง = ค่าเริ่มต้นจาก COMMERCIAL_PRICE_SATANG)
+const commercialPrice = cv => cv.commercial_price_satang ?? config.commercialPriceSatang;
+const LICENCES = ['personal', 'commercial'];
 const saleOpen = cv => cv && cv.status === 'on_sale' && !(cv.sale_ends_at && new Date(cv.sale_ends_at) < new Date());
 const bkkDate = ms => new Date(ms + 7 * 3600e3).toISOString().slice(0, 10);
 const MAX_PRICE_SATANG = 10_000_000; // 100,000 บาท
@@ -182,6 +185,7 @@ async function canvasPayload(day, withPixels) {
     ends_at: config.autoClose ? new Date(dayStartMs(addDays(cv.day, 1))).toISOString() : null,
     // price_satang = ราคาที่จ่ายตอนนี้, regular = ราคาปกติ, launch = ราคาเปิดตัวถึงเวลา launch_ends_at
     price_satang: priceNow(cv), regular_price_satang: cv.price_satang, launch_price_satang: cv.launch_price_satang, launch_hours: config.launchHours,
+    commercial_price_satang: commercialPrice(cv),
     launch_ends_at: launchEndsMs(cv) > Date.now() ? new Date(launchEndsMs(cv)).toISOString() : null,
     sale_ends_at: cv.sale_ends_at, pixel_count: cv.pixel_count,
     preview_url: cv.preview_key ? `${config.publicUrl}/api/canvases/${cv.day}/preview.png` : null,
@@ -457,12 +461,15 @@ api.post('/canvases/:day/buy', requireAuth, rateLimit({ name: 'buy', max: 10, wi
   const gateway = gateways(isAdminReq(req))[method];
   const token = method === 'card' && gateway === 'omise' ? String(req.body?.token || '') : null;
   if (token !== null && !/^tokn_[A-Za-z0-9_]+$/.test(token)) return bad(res, 'ข้อมูลบัตรไม่ถูกต้อง');
+  const licence = req.body?.licence === undefined ? 'personal' : String(req.body.licence);
+  if (!LICENCES.includes(licence)) return bad(res, 'เลือกสิทธิ์การใช้ภาพไม่ถูกต้อง');
   const cv = (await q(`SELECT * FROM canvases WHERE day=$1`, [day])).rows[0];
   if (!saleOpen(cv)) return bad(res, 'ภาพนี้ไม่ได้เปิดขายแล้ว', 409);
   // ราคามาจากฐานข้อมูลเสมอ ไม่รับจากหน้าเว็บ
+  const amount = licence === 'commercial' ? commercialPrice(cv) : priceNow(cv);
   const order = (await q(
-    `INSERT INTO orders (day, buyer_id, amount_satang, provider, gateway, test_mode) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-    [day, req.user.id, priceNow(cv), method, gateway, !!testMode[gateway]?.()])).rows[0];
+    `INSERT INTO orders (day, buyer_id, amount_satang, provider, gateway, test_mode, licence) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+    [day, req.user.id, amount, method, gateway, !!testMode[gateway]?.(), licence])).rows[0];
   const failed = async (e, msg = 'สร้างรายการชำระเงินไม่สำเร็จ ลองใหม่อีกครั้ง') => {
     await q(`UPDATE orders SET status='failed' WHERE id=$1`, [order.id]);
     console.error(e?.omise || e?.paypal || e);
@@ -571,16 +578,49 @@ api.get('/orders/:id', requireAuth, rateLimit({ name: 'order', max: 60, windowMs
 
 api.get('/me/library', requireAuth, wrap(async (req, res) => {
   const { rows } = await q(
-    `SELECT o.id, o.day, o.edition_no, o.paid_at, c.theme, c.theme_en,
+    `SELECT o.id, o.day, o.edition_no, o.paid_at, o.licence, u.display_name AS buyer_name, c.theme, c.theme_en,
             o.test_mode, (SELECT COUNT(*)::int FROM orders o2 WHERE o2.day=o.day AND o2.status='paid' AND NOT o2.test_mode) AS edition_total,
             EXISTS (SELECT 1 FROM pixel_saves s WHERE s.day=o.day) AS has_replay
-       FROM orders o JOIN canvases c ON c.day=o.day
+       FROM orders o JOIN canvases c ON c.day=o.day JOIN users u ON u.id=o.buyer_id
       WHERE o.buyer_id=$1 AND o.status='paid' AND o.refunded_satang < o.amount_satang ORDER BY o.paid_at DESC`, [req.user.id]);
   res.json(rows.map(r => ({
     ...r, number: dayNumber(r.day),
     preview_url: `${config.publicUrl}/api/canvases/${r.day}/preview.png`,
     download_url: `${config.publicUrl}/api/download?token=${signDownload(r.id)}`,
+    licence_url: `${config.publicUrl}/api/licence?token=${signDownload(r.id, 60 * 24 * 30)}`,
   })));
+}));
+
+// ใบอนุญาตใช้ภาพ (หน้าเว็บพิมพ์ได้): ชื่อผู้ซื้อ เลขออเดอร์ ประเภทสิทธิ์ ภาพ และวันที่
+api.get('/licence', wrap(async (req, res) => {
+  let oid;
+  try { oid = verifyDownload(String(req.query.token || '')); } catch { return bad(res, 'ลิงก์หมดอายุ กลับไปที่คลังภาพแล้วเปิดใบอนุญาตใหม่', 401); }
+  const o = (await q(
+    `SELECT o.id, o.day, o.edition_no, o.paid_at, o.licence, o.test_mode, u.display_name, c.theme, c.theme_en
+       FROM orders o JOIN users u ON u.id=o.buyer_id JOIN canvases c ON c.day=o.day
+      WHERE o.id::text=$1 AND o.status='paid' AND o.refunded_satang < o.amount_satang`, [String(oid)])).rows[0];
+  if (!o) return bad(res, 'ไม่พบออเดอร์นี้', 404);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const com = o.licence === 'commercial';
+  const date = new Date(o.paid_at).toISOString().slice(0, 10);
+  const scope = com
+    ? ['ใช้ส่วนตัวและเชิงพาณิชย์ได้ รวมถึงพิมพ์ลงสินค้าเพื่อขาย (ไม่ผูกขาด)', 'Personal and commercial use, including printing on products you sell (non-exclusive)']
+    : ['ใช้ส่วนตัวเท่านั้น พิมพ์ลงของใช้ของตัวเองได้ แต่ห้ามนำไปขาย', 'Personal use only. You may print it for yourself, but not on anything you sell'];
+  res.type('html').set('Cache-Control', 'no-store').send(`<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daily Paint licence #${o.id}</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 20px;color:#1b1b1d}h1{font-size:26px;margin:0 0 4px}dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px}dt{color:#666}.muted{color:#666;font-size:14px}</style></head><body>
+<h1>${com ? 'ใบอนุญาตใช้ภาพเชิงพาณิชย์ / Commercial licence' : 'ใบอนุญาตใช้ภาพส่วนตัว / Personal licence'}</h1>
+<p class="muted">Daily Paint${o.test_mode ? ' · ออเดอร์ทดสอบ / test order' : ''}</p>
+<dl>
+<dt>ผู้ซื้อ / Buyer</dt><dd>${esc(o.display_name)}</dd>
+<dt>เลขออเดอร์ / Order</dt><dd>#${o.id}</dd>
+<dt>ภาพ / Picture</dt><dd>DAY ${dayNumber(o.day)} · ${esc(o.theme)}${o.theme_en ? ' / ' + esc(o.theme_en) : ''}${o.edition_no ? ` · ฉบับที่ / edition ${o.edition_no}` : ''}</dd>
+<dt>วันที่ซื้อ / Date</dt><dd>${date}</dd>
+<dt>สิทธิ์ / Licence</dt><dd>${esc(scope[0])}<br>${esc(scope[1])}</dd>
+</dl>
+<p class="muted">ลิขสิทธิ์ของภาพเป็นของ Daily Paint และนักวาด ห้ามขายต่อหรือแจกตัวไฟล์ภาพ ห้ามทำเป็น NFT และห้ามอ้างว่าเป็นผู้วาด<br>
+Daily Paint and its painters keep the copyright. You may not resell or share the image file, make it into an NFT, or claim you made it.<br>
+<a href="${esc(config.publicUrl)}/terms#licence">ข้อกำหนดการใช้งาน / Terms of Use</a></p>
+</body></html>`);
 }));
 
 // ดาวน์โหลดภาพเต็ม (ลิงก์มีอายุ 15 นาที)
@@ -661,12 +701,14 @@ api.patch('/admin/canvases/:day', ...admin, wrap(async (req, res) => {
   if ((theme || themeEn !== null) && cur.status !== 'open') return bad(res, 'แก้ธีมได้เฉพาะแคนวาสที่ยังเปิดอยู่', 409);
   const price = readPrice(req.body?.price_satang ?? undefined);
   const launch = readPrice(req.body?.launch_price_satang, { allowNone: true });
-  for (const p of [price, launch]) if (p && p.error) return bad(res, p.error);
+  const comm = readPrice(req.body?.commercial_price_satang ?? undefined);
+  for (const p of [price, launch, comm]) if (p && p.error) return bad(res, p.error);
   const cv = (await q(
     `UPDATE canvases SET theme=COALESCE($2,theme), price_satang=COALESCE($3,price_satang), theme_en=COALESCE($4,theme_en),
-        launch_price_satang = CASE WHEN $6 THEN $5 ELSE launch_price_satang END, rev=rev+1
+        launch_price_satang = CASE WHEN $6 THEN $5 ELSE launch_price_satang END,
+        commercial_price_satang = COALESCE($7, commercial_price_satang), rev=rev+1
       WHERE day=$1 AND status<>'closed' RETURNING day`,
-    [day, theme, price ?? null, themeEn === null ? null : (themeEn || null), launch ?? null, launch !== undefined])).rows[0];
+    [day, theme, price ?? null, themeEn === null ? null : (themeEn || null), launch ?? null, launch !== undefined, comm ?? null])).rows[0];
   if (!cv) return bad(res, 'แคนวาสนี้ปิดการขายไปแล้ว', 409);
   res.json(await canvasPayload(day, false));
 }));
@@ -680,7 +722,9 @@ api.post('/admin/canvases/:day/finish', ...admin, wrap(async (req, res) => {
   const themeEn = String(req.body?.theme_en || '').trim().slice(0, 60);
   const price = readPrice(req.body?.price_satang ?? undefined);
   const launch = readPrice(req.body?.launch_price_satang, { allowNone: true });
-  for (const p of [price, launch]) if (p && p.error) return bad(res, p.error);
+  const comm = readPrice(req.body?.commercial_price_satang ?? undefined);
+  for (const p of [price, launch, comm]) if (p && p.error) return bad(res, p.error);
+  if (comm != null) await q(`UPDATE canvases SET commercial_price_satang=$2 WHERE day=$1 AND status='open'`, [day, comm]);
   const r = await finishCanvas(day, { theme, theme_en: themeEn, price_satang: price, launch_price_satang: launch });
   if (r.error) return bad(res, r.error, r.status);
   res.json({ finished: await canvasPayload(r.finished, false), next: await canvasPayload(r.next, false) });

@@ -39,7 +39,7 @@ export async function createStripeSession(order, method, publicUrl) {
     metadata: { order_id: order.id },
     payment_intent_data: { metadata: { order_id: order.id }, description: `Daily Paint ${order.day}` },
     payment_method_types: [method === 'promptpay' ? 'promptpay' : 'card'],
-    line_items: [{ quantity: 1, price_data: { currency: 'thb', unit_amount: order.amount_satang, product_data: { name: `Daily Paint ${order.day}` } } }],
+    line_items: [{ quantity: 1, price_data: { currency: 'thb', unit_amount: order.amount_satang, product_data: { name: `Daily Paint ${order.day}${order.licence === 'commercial' ? ' (commercial licence)' : ''}` } } }],
     success_url: `${ret}&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${ret}&cancel=1`,
   }, { 'Idempotency-Key': `checkout-${order.id}` });
