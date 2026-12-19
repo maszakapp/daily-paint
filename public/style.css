@@ -245,3 +245,6 @@ footer.legal-links{padding:28px 16px 36px}
   .rail>*{flex-shrink:0}
 }
 @media(max-width:520px){.rail{gap:2px;padding:6px}.rail button{width:38px;height:38px}.rail .sep{margin:0 2px}}
+/* ปุ่มที่ทำแล้วย้อนไม่ได้ (เช่น จบแคนวาส) */
+button.danger{background:#b3261e;color:#fff;border-color:#b3261e}
+.dayno em{font-style:normal;margin-left:8px}

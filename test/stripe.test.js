@@ -82,7 +82,8 @@ test('Stripe Checkout', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, as
     await call('/api/canvas/today/pixels', { method: 'POST', token: painter.token, body: { set: [[3, 3, 1]], day: dayKey() } });
     const day = dayKey();
     await tick(Date.now() + 864e5);
-    const price = (await pool.query(`SELECT price_satang FROM canvases WHERE day=$1`, [day])).rows[0].price_satang;
+    // ราคาตอนนี้ = ราคาเปิดตัว (ช่วงแรกหลังจบแคนวาส)
+    const price = (await pool.query(`SELECT COALESCE(launch_price_satang, price_satang) AS p FROM canvases WHERE day=$1`, [day])).rows[0].p;
     const buy = method => call(`/api/canvases/${day}/buy`, { method: 'POST', token: buyer.token, body: { method } });
 
     await t.test('มีทั้ง Omise และ Stripe: บัตรใช้ Stripe, PromptPay ใช้ Omise (เปลี่ยนได้ด้วยค่าตั้ง)', async () => {

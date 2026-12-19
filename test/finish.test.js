@@ -1,0 +1,107 @@
+// ผู้ดูแลกดจบแคนวาส: ล็อก เปิดขาย เริ่มแผ่นถัดไป + ราคาเปิดตัว 24 ชม. แล้วเป็นราคาปกติ
+// รัน: TEST_DATABASE_URL=postgres://... npm test   (ฐานข้อมูลนี้จะถูกล้าง!)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+const DB = process.env.TEST_DATABASE_URL;
+
+test('จบแคนวาสและราคาเปิดตัว', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, async () => {
+  delete process.env.AUTO_CLOSE;
+  Object.assign(process.env, { DATABASE_URL: DB, JWT_SECRET: 'finish-test-secret' });
+  process.env.STORAGE_DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'paint-finish-'));
+  const { pool } = await import('../src/db.js');
+  await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await pool.query(await fs.readFile(new URL('../db/schema.sql', import.meta.url), 'utf8'));
+  const { createApp } = await import('../src/app.js');
+  const { tick } = await import('../src/jobs.js');
+  const { addDays } = await import('../src/day.js');
+  const { START_DAY } = await import('../src/config.js');
+  const server = createApp().listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (p, { method = 'GET', body, token } = {}) => {
+    const r = await fetch(base + p, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, data: await r.json().catch(() => null) };
+  };
+  try {
+    const adm = (await call('/api/auth/register', { method: 'POST', body: { email: 'a@x.th', password: 'password123' } })).data;
+    const pnt = (await call('/api/auth/register', { method: 'POST', body: { email: 'p@x.th', password: 'password123' } })).data;
+    await pool.query(`UPDATE users SET role='admin' WHERE id=$1`, [adm.user.id]);
+    await pool.query(`UPDATE users SET role='painter' WHERE id=$1`, [pnt.user.id]);
+
+    const d1 = (await call('/api/canvas/today')).data;
+    assert.equal(d1.number, 1);
+    assert.equal(d1.day, START_DAY);
+    assert.match(d1.started_on, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal((await call('/api/canvas/today/pixels', { method: 'POST', token: pnt.token, body: { set: [[5, 5, 1], [6, 5, 2]], day: d1.day } })).status, 200);
+
+    // คนที่ไม่ใช่ผู้ดูแลกดจบไม่ได้, ต้องใส่ธีม, จบได้เฉพาะแผ่นที่กำลังวาด
+    assert.equal((await call(`/api/admin/canvases/${d1.day}/finish`, { method: 'POST', token: pnt.token, body: { theme: 'x' } })).status, 403);
+    assert.equal((await call(`/api/admin/canvases/${d1.day}/finish`, { method: 'POST', token: adm.token, body: { theme: ' ' } })).status, 400);
+    assert.equal((await call(`/api/admin/canvases/${addDays(d1.day, 5)}/finish`, { method: 'POST', token: adm.token, body: { theme: 'ป่า' } })).status, 409);
+    // ราคาไม่ถูกต้อง
+    assert.equal((await call(`/api/admin/canvases/${d1.day}/finish`, { method: 'POST', token: adm.token, body: { theme: 'ป่า', price_satang: 100 } })).status, 400);
+
+    const fin = await call(`/api/admin/canvases/${d1.day}/finish`, { method: 'POST', token: adm.token,
+      body: { theme: 'ป่า', theme_en: 'Forest', price_satang: 9900, launch_price_satang: 4900 } });
+    assert.equal(fin.status, 200, JSON.stringify(fin.data));
+    assert.equal(fin.data.finished.status, 'on_sale');
+    assert.equal(fin.data.finished.price_satang, 4900); // ราคาเปิดตัว
+    assert.equal(fin.data.finished.regular_price_satang, 9900);
+    assert.ok(fin.data.finished.launch_ends_at);
+    assert.equal(fin.data.finished.sale_ends_at, null); // ขายต่อไปเรื่อยๆ
+    assert.equal(fin.data.next.number, 2);
+    assert.equal(fin.data.next.theme, 'ป่า');
+    assert.equal(fin.data.next.theme_en, 'Forest');
+    assert.equal(fin.data.next.status, 'open');
+
+    // แคนวาสปัจจุบันเปลี่ยนเป็น DAY 2 และงานที่ส่งมาด้วยวันของ DAY 1 ถูกปฏิเสธ
+    const d2 = (await call('/api/canvas/today')).data;
+    assert.equal(d2.number, 2);
+    assert.equal(d2.pixels.length, 0);
+    assert.equal((await call('/api/canvas/today/pixels', { method: 'POST', token: pnt.token, body: { set: [[1, 1, 1]], day: d1.day } })).status, 409);
+    const ase = await fetch(base + '/api/aseprite/day').then(r => r.text());
+    assert.equal(ase.split('\n')[1], '2');
+    // กดจบซ้ำที่ DAY 1 ไม่ได้
+    assert.equal((await call(`/api/admin/canvases/${d1.day}/finish`, { method: 'POST', token: adm.token, body: { theme: 'ทะเล' } })).status, 409);
+
+    // ร้านภาพ: ราคาเปิดตัว และหลัง 24 ชม. เป็นราคาปกติ ส่วนการขายยังเปิดอยู่
+    let shop = (await call('/api/canvases')).data;
+    assert.equal(shop.length, 1);
+    assert.equal(shop[0].price_satang, 4900);
+    await pool.query(`UPDATE canvases SET locked_at = now() - interval '25 hours' WHERE day=$1`, [d1.day]);
+    await tick(Date.now() + 30 * 864e5);
+    shop = (await call('/api/canvases')).data;
+    assert.equal(shop[0].status, 'on_sale');
+    assert.equal(shop[0].price_satang, 9900);
+    assert.equal(shop[0].launch_ends_at, null);
+    // DAY 2 ยังเปิดอยู่หลังผ่านไปหลายวัน
+    assert.equal((await call('/api/canvas/today')).data.number, 2);
+
+    // แก้ราคาของภาพที่ขายอยู่ได้ แต่แก้ธีมไม่ได้
+    const p = await call(`/api/admin/canvases/${d1.day}`, { method: 'PATCH', token: adm.token, body: { price_satang: 12900, launch_price_satang: null } });
+    assert.equal(p.status, 200);
+    assert.equal(p.data.price_satang, 12900);
+    assert.equal(p.data.launch_price_satang, null);
+    assert.equal((await call(`/api/admin/canvases/${d1.day}`, { method: 'PATCH', token: adm.token, body: { theme: 'ใหม่' } })).status, 409);
+
+    // จานสีของแผ่นที่จบแล้วและแผ่นปัจจุบันดาวน์โหลดได้ ส่วนแผ่นที่ยังไม่มีไม่ได้
+    assert.equal((await fetch(`${base}/api/canvases/${d1.day}/palette.hex`)).status, 200);
+    assert.equal((await fetch(`${base}/api/canvases/${d2.day}/palette.hex`)).status, 200);
+    assert.equal((await fetch(`${base}/api/canvases/${addDays(d2.day, 1)}/palette.hex`)).status, 404);
+
+    // แผ่นถัดไปที่สร้างไว้ล่วงหน้าแล้ว (ยังไม่มีคนวาด) ถูกนำมาใช้ ไม่ข้ามเลข
+    await pool.query(`INSERT INTO canvases (day, theme, palette, price_satang) VALUES ($1,'เก่า',$2,9900)`, [addDays(d2.day, 1), ['#000000', '#ffffff']]);
+    const f2 = await call(`/api/admin/canvases/${d2.day}/finish`, { method: 'POST', token: adm.token, body: { theme: 'ทะเล' } });
+    assert.equal(f2.status, 200);
+    assert.equal(f2.data.finished.status, 'closed'); // ไม่มีใครวาด จึงไม่เปิดขาย
+    assert.equal(f2.data.next.number, 3);
+    assert.equal(f2.data.next.theme, 'ทะเล');
+    assert.ok(f2.data.next.palette.length >= 8); // สุ่มจานสีใหม่
+  } finally {
+    server.close();
+    await pool.end();
+  }
+});

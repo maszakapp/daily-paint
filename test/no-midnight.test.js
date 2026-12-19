@@ -28,7 +28,7 @@ test('แคนวาสไม่ปิดเองตอนเที่ยง�
     const reg = (await call('/api/auth/register', { method: 'POST', body: { email: 'p@x.th', password: 'password123' } })).data;
     await pool.query(`UPDATE users SET role='painter' WHERE id=$1`, [reg.user.id]);
     const first = (await call('/api/canvas/today')).data;
-    assert.equal(first.day, dayKey());
+    assert.equal(first.number, 1);
     assert.equal(first.ends_at, null); // ไม่มีเวลาปิด หน้าเว็บจึงไม่แสดงนับถอยหลัง
     await call('/api/canvas/today/pixels', { method: 'POST', token: reg.token, body: { set: [[1, 1, 1]], day: first.day } });
     // แคนวาสของวันถัดไปที่เคยสร้างล่วงหน้าก็ไม่แย่งที่ แคนวาสปัจจุบันคือที่เปิดอยู่เก่าที่สุด

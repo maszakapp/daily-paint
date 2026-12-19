@@ -133,8 +133,9 @@ test('ช่องโหว่ที่แก้แล้วต้องไม�
       await pool.query(`INSERT INTO canvases (day, theme, palette, price_satang, status) VALUES ('2001-01-01','x','{#000000}',4900,'closed')`);
       assert.ok(!(await call('/api/canvases')).data.some(c => c.day === '2001-01-01'));
       assert.equal(await cleanupJunkCanvases(), 1);
-      // ผู้ดูแลแก้ได้เฉพาะวันนี้/พรุ่งนี้ และราคาต้องอยู่ในช่วง
-      assert.equal((await call('/api/admin/canvases/2030-01-01', { method: 'PATCH', token: adminTok, body: { theme: 'x' } })).status, 400);
+      // ผู้ดูแลแก้ได้เฉพาะแคนวาสที่มีอยู่ (ไม่สร้างแคนวาสใหม่ตามวันที่) และราคาต้องอยู่ในช่วง
+      assert.equal((await call('/api/admin/canvases/2030-01-01', { method: 'PATCH', token: adminTok, body: { theme: 'x' } })).status, 404);
+      assert.equal((await pool.query(`SELECT 1 FROM canvases WHERE day='2030-01-01'`)).rowCount, 0);
       assert.equal((await call(`/api/admin/canvases/${dayKey()}`, { method: 'PATCH', token: adminTok, body: { price_satang: 1e12 } })).status, 400);
     });
 
