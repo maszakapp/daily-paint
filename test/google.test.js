@@ -11,7 +11,7 @@ const CLIENT_ID = 'test-client.apps.googleusercontent.com';
 
 test('เข้าสู่ระบบด้วย Google', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, async t => {
   process.env.DATABASE_URL = DB;
-  process.env.OMISE_SECRET_KEY = 'skey_test_fake';
+  process.env.OMISE_SECRET_KEY = 'skey_live_fake';
   process.env.JWT_SECRET = 'google-test-secret';
   process.env.MIN_PAYOUT_SATANG = '100';
   process.env.PUBLIC_URL = 'https://paint.example';

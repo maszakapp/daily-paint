@@ -691,7 +691,8 @@ setInterval(() => document.querySelectorAll('[data-end]').forEach(el => {
 let poll;
 // ---- ซื้อภาพ: เลือกช่องทางจ่าย (PromptPay / บัตร / PayPal) ----
 let payCfg = null, buyDay = null;
-async function payConfig() { if (!payCfg) payCfg = await api('/payments/config'); return payCfg; }
+// ถามทุกครั้งที่กดซื้อ (ผู้ดูแลเห็นช่องโหมดทดสอบ ผู้ซื้อทั่วไปไม่เห็น และค่าเปลี่ยนได้หลังล็อกอิน)
+async function payConfig(fresh) { if (!payCfg || fresh) payCfg = await api('/payments/config'); return payCfg; }
 // ติดตามสถานะออเดอร์จนจ่ายเสร็จหรือไม่สำเร็จ แล้วแสดงปุ่มดาวน์โหลด
 function watchOrder(orderId) {
   clearInterval(poll);
@@ -719,12 +720,16 @@ $('shopL').onclick = async e => {
   const b = e.target.closest('[data-buy]'); if (!b || needLogin()) return;
   b.disabled = true;
   try {
-    const c = await payConfig();
+    const c = await payConfig(true);
     buyDay = b.dataset.buy;
     $('mPP').hidden = !c.promptpay; $('mCard').hidden = !c.card; $('mPayPal').hidden = !c.paypal;
     // บอกผู้ซื้อว่าจ่ายผ่านใคร (Stripe มี Apple Pay / Google Pay ด้วย)
     $('mCardDesc').textContent = t(c.card_gateway === 'stripe' ? 'pay.mCarddS' : 'pay.mCardd');
     $('mPPDesc').textContent = t(c.promptpay_gateway === 'stripe' ? 'pay.mPPdS' : 'pay.mPPd');
+    // ผู้ดูแลเท่านั้นที่เห็นช่องโหมดทดสอบ: บอกไว้ว่าไม่ใช่เงินจริง
+    if (c.test?.card) $('mCardDesc').textContent += ' · ' + t('pay.test');
+    if (c.test?.promptpay) $('mPPDesc').textContent += ' · ' + t('pay.test');
+    $('mPayPalDesc').textContent = t('pay.mPayPald') + (c.test?.paypal ? ' · ' + t('pay.test') : '');
     if (!c.promptpay && !c.card && !c.paypal) { toast(t('pay.none'), true); return; }
     $('methD').showModal();
   } catch (er) { toast(er.message, true); } finally { b.disabled = false; }
