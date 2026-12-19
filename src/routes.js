@@ -13,7 +13,7 @@ import { paypalEnabled, createPaypalOrder, syncPaypalOrder, verifyPaypalWebhook,
 import { stripeEnabled, createStripeSession, syncStripeOrder, verifyStripeSignature, orderForStripeEvent } from './stripe.js';
 import { applyCharge } from './payments.js';
 import * as storage from './storage.js';
-import { renderLive, renderCanvas, renderPreview } from './render.js';
+import { renderLive, renderCanvas, renderPreview, bgIndex } from './render.js';
 import { recordSave, loadOps, coarsen, ERASE } from './replay.js';
 import { rateLimit, loginLocked, loginFailed, loginOk } from './security.js';
 import { START_DAY } from './config.js';
@@ -164,7 +164,7 @@ async function canvasPayload(day, withPixels) {
   const cv = (await q(`SELECT * FROM canvases WHERE day=$1`, [day])).rows[0];
   if (!cv) return null;
   const out = {
-    day: cv.day, number: dayNumber(cv.day), theme: cv.theme, theme_en: cv.theme_en, palette: cv.palette, status: cv.status,
+    day: cv.day, number: dayNumber(cv.day), theme: cv.theme, theme_en: cv.theme_en, palette: cv.palette, bg: bgIndex(cv.palette), status: cv.status,
     price_satang: cv.price_satang, ends_at: new Date(dayStartMs(addDays(cv.day, 1))).toISOString(),
     sale_ends_at: cv.sale_ends_at, pixel_count: cv.pixel_count,
     preview_url: cv.preview_key ? `${config.publicUrl}/api/canvases/${cv.day}/preview.png` : null,
@@ -284,7 +284,7 @@ api.get('/canvases/:day/replay', optionalAuth, rateLimit({ name: 'replay', max: 
   }
   if (!ops.length) return bad(res, 'วันนี้ไม่มีประวัติการวาดให้เล่นย้อน', 404);
   res.set('Cache-Control', 'private, no-store').json({
-    day, palette: cv.palette, mode: full ? 'full' : 'coarse', size: full ? 256 : 64, count: ops.length / 3, ops: ops.toString('base64'),
+    day, palette: cv.palette, bg: bgIndex(cv.palette), mode: full ? 'full' : 'coarse', size: full ? 256 : 64, count: ops.length / 3, ops: ops.toString('base64'),
   });
 }));
 

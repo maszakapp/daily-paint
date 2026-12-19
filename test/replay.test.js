@@ -70,7 +70,10 @@ test('เล่นย้อนการวาด', { skip: !DB && 'ไม่ม�
       const r = await call(`/api/canvases/${day}/replay`); // ไม่ล็อกอิน: วันนี้ดูละเอียดได้
       assert.equal(r.status, 200);
       assert.deepEqual(decode(r).slice(2), [[0, 0, 2], [1, 0, 2], [2, 0, 2], [3, 0, 2], [3, 0, ERASE]]);
-      assert.deepEqual(Object.keys(r.data).sort(), ['count', 'day', 'mode', 'ops', 'palette', 'size']);
+      assert.deepEqual(Object.keys(r.data).sort(), ['bg', 'count', 'day', 'mode', 'ops', 'palette', 'size']);
+      const today = (await call('/api/canvas/today')).data;
+      assert.equal(r.data.bg, today.bg);
+      assert.ok(Number.isInteger(today.bg) && today.bg >= 0 && today.bg < today.palette.length);
       assert.equal((await call('/api/canvas/today')).data.has_replay, true);
     });
 

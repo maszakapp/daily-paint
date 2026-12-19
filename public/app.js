@@ -93,6 +93,12 @@ let undoS = [], redoS = [], stroke = null;
 let tool = 'brush', size = 1, color = 0, zoom = 0, grid = false, mineOnly = false;
 const ZS = [0, 2, 4, 8, 16, 24];
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+// สีพื้นหลัง = สีที่สว่างที่สุดในจานสี (สูตรเดียวกับ src/render.js)
+function bgIndex(palette) {
+  let best = 0, bl = -1;
+  palette.forEach((h, i) => { const [r, g, b] = hex(h), l = 299 * r + 587 * g + 114 * b; if (l > bl) { bl = l; best = i; } });
+  return best;
+}
 
 async function loadCanvas() {
   try {
@@ -121,10 +127,11 @@ function colorAt(i) {
 }
 function draw() {
   if (!canvas) return;
-  const rgb = canvas.palette.map(hex), d = img.data;
+  // ช่องว่าง (และพิกเซลที่ลบแล้ว) แสดงเป็นสีพื้นหลังของวัน = สีที่สว่างที่สุดในจานสี
+  const rgb = canvas.palette.map(hex), d = img.data, bg = rgb[canvas.bg ?? bgIndex(canvas.palette)];
   for (let i = 0; i < W * W; i++) {
     const c = colorAt(i), show = c !== null && (!mineOnly || ownerAt(i) === me?.id);
-    const q = show ? rgb[c] : [255, 255, 255];
+    const q = show ? rgb[c] : bg;
     d[i * 4] = q[0]; d[i * 4 + 1] = q[1]; d[i * 4 + 2] = q[2]; d[i * 4 + 3] = 255;
   }
   cx.putImageData(img, 0, 0);
@@ -832,13 +839,19 @@ $('libL').onclick = e => { const r = e.target.closest('[data-replay]'); if (r) o
 // ================= เล่นย้อนการวาด =================
 // เล่นตามลำดับที่บันทึกจริง ราว 20 วินาทีที่ความเร็ว 1× ไม่ว่าจะมีกี่พิกเซล
 function replayBtn(c) { return c.has_replay ? `<button type="button" class="ghost replay-b" data-replay="${esc(c.day)}" data-n="${Number(c.number)}">${t('replay.btn')}</button>` : ''; }
-const RP = { ops: null, size: 256, rgb: [], pos: 0, playing: false, timer: 0, img: null };
+const RP = { ops: null, size: 256, rgb: [], bg: null, pos: 0, playing: false, timer: 0, img: null };
+// เติมภาพเล่นย้อนด้วยสีพื้นหลังของวัน
+function replayBlank(n) {
+  const im = $('replayCv').getContext('2d').createImageData(n, n);
+  for (let i = 0; i < n * n; i++) im.data.set([RP.bg[0], RP.bg[1], RP.bg[2], 255], i * 4);
+  return im;
+}
 function replayDrawTo(target) {
   const cvs = $('replayCv'), g = cvs.getContext('2d'), n = RP.size, o = RP.ops;
-  if (target < RP.pos) { RP.img = g.createImageData(n, n); RP.img.data.fill(255); RP.pos = 0; }
+  if (target < RP.pos) { RP.img = replayBlank(n); RP.pos = 0; }
   const d = RP.img.data;
   for (let k = RP.pos; k < target; k++) {
-    const x = o[k * 3], y = o[k * 3 + 1], c = o[k * 3 + 2], q = c === 255 ? [255, 255, 255] : RP.rgb[c] || [255, 255, 255], i = (y * n + x) * 4;
+    const x = o[k * 3], y = o[k * 3 + 1], c = o[k * 3 + 2], q = c === 255 ? RP.bg : RP.rgb[c] || RP.bg, i = (y * n + x) * 4;
     d[i] = q[0]; d[i + 1] = q[1]; d[i + 2] = q[2]; d[i + 3] = 255;
   }
   RP.pos = target; g.putImageData(RP.img, 0, 0);
@@ -867,9 +880,9 @@ async function openReplay(day, number) {
     const r = await api(`/canvases/${encodeURIComponent(day)}/replay`);
     const bin = atob(r.ops); RP.ops = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) RP.ops[i] = bin.charCodeAt(i);
-    RP.size = r.size; RP.rgb = r.palette.map(hex); RP.pos = 0;
+    RP.size = r.size; RP.rgb = r.palette.map(hex); RP.bg = RP.rgb[r.bg ?? bgIndex(r.palette)]; RP.pos = 0;
     const cvs = $('replayCv'); cvs.width = cvs.height = r.size;
-    RP.img = cvs.getContext('2d').createImageData(r.size, r.size); RP.img.data.fill(255);
+    RP.img = replayBlank(r.size);
     $('replayT').textContent = t('replay.title', number);
     $('replayNote').hidden = r.mode !== 'coarse';
     $('replayPos').max = r.count; replayDrawTo(0);

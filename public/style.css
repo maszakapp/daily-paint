@@ -161,7 +161,7 @@ dialog{border:1px solid var(--hair);border-radius:26px;background:var(--card);co
 dialog::backdrop{background:color-mix(in srgb,var(--paper) 40%,#000a);backdrop-filter:blur(6px)}
 dialog h3{font-size:22px}
 .replay-d{width:min(560px,96vw);padding:18px}
-#replayCv{width:100%;aspect-ratio:1;image-rendering:pixelated;border-radius:14px;background:#fff;display:block}
+#replayCv{width:100%;aspect-ratio:1;image-rendering:pixelated;border-radius:14px;display:block}
 #replayPos{width:100%}
 .replay-ctl{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .replay-ctl .big{flex:1;min-width:120px}
