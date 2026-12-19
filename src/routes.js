@@ -3,7 +3,7 @@ import sharp from 'sharp';
 import bcrypt from 'bcryptjs';
 import { q, tx } from './db.js';
 import { config } from './config.js';
-import { signToken, requireAuth, requireRole, signDownload, verifyDownload, allowAse, hashAseToken } from './auth.js';
+import { signToken, requireAuth, optionalAuth, requireRole, signDownload, verifyDownload, allowAse, hashAseToken } from './auth.js';
 import crypto from 'node:crypto';
 import { dayKey, dayStartMs, addDays, dayNumber } from './day.js';
 import { ensureCanvas, previewKey } from './jobs.js';
@@ -305,18 +305,31 @@ async function canvasImage(day, kind) {
 // แต่ละช่องทางใช้ผู้ให้บริการไหน: ตามที่ตั้งใน CARD_PROVIDER / PROMPTPAY_PROVIDER ถ้าตัวนั้นพร้อม ไม่อย่างนั้นใช้ตัวที่พร้อม
 // (ถ้ามีทั้ง Omise และ Stripe หน้าเว็บจะแสดงบัตรและ PromptPay อย่างละปุ่มเดียว ไม่ซ้ำ)
 const pick = (pref, avail, order) => (avail[pref] ? pref : order.find(g => avail[g]) || null);
-export function gateways() {
-  const stripe = stripeEnabled();
+// คีย์โหมดทดสอบ: จ่ายแล้วไม่มีเงินจริงเข้า → ซ่อนจากผู้ซื้อทั่วไป ให้เห็นเฉพาะผู้ดูแล (ไว้ลองระบบ)
+// พอเปลี่ยนเป็นคีย์ live ก็แสดงให้ทุกคนเอง
+export const testMode = {
+  omise: () => config.omiseSecretKey.startsWith('skey_test_') || config.omisePublicKey.startsWith('pkey_test_'),
+  stripe: () => config.stripeSecretKey.startsWith('sk_test_') || config.stripePublishableKey.startsWith('pk_test_'),
+  paypal: () => config.paypalMode !== 'live',
+};
+export function gateways(isAdmin = false) {
+  const ok = (enabled, g) => enabled && (isAdmin || !testMode[g]());
+  const stripe = ok(stripeEnabled(), 'stripe');
   return {
-    card: pick(config.cardProvider, { stripe, omise: !!(config.omiseSecretKey && config.omisePublicKey) }, ['stripe', 'omise']),
-    promptpay: pick(config.promptpayProvider, { omise: !!config.omiseSecretKey, stripe }, ['omise', 'stripe']),
-    paypal: paypalEnabled() ? 'paypal' : null,
+    card: pick(config.cardProvider, { stripe, omise: ok(!!(config.omiseSecretKey && config.omisePublicKey), 'omise') }, ['stripe', 'omise']),
+    promptpay: pick(config.promptpayProvider, { omise: ok(!!config.omiseSecretKey, 'omise'), stripe }, ['omise', 'stripe']),
+    paypal: ok(paypalEnabled(), 'paypal') ? 'paypal' : null,
   };
 }
-const methods = () => { const g = gateways(); return { promptpay: !!g.promptpay, card: !!g.card, paypal: !!g.paypal }; };
-api.get('/payments/config', (req, res) => {
-  const g = gateways();
-  res.json({ ...methods(), card_gateway: g.card, promptpay_gateway: g.promptpay, omise_public_key: g.card === 'omise' ? config.omisePublicKey : null });
+const isAdminReq = req => req.user?.role === 'admin';
+const methods = (isAdmin = false) => { const g = gateways(isAdmin); return { promptpay: !!g.promptpay, card: !!g.card, paypal: !!g.paypal }; };
+api.get('/payments/config', optionalAuth, (req, res) => {
+  const admin = isAdminReq(req), g = gateways(admin);
+  res.set('Cache-Control', 'no-store').json({
+    ...methods(admin), card_gateway: g.card, promptpay_gateway: g.promptpay, omise_public_key: g.card === 'omise' ? config.omisePublicKey : null,
+    // ผู้ดูแลเห็นว่าช่องไหนยังเป็นโหมดทดสอบ
+    test: admin ? { card: !!g.card && testMode[g.card](), promptpay: !!g.promptpay && testMode[g.promptpay](), paypal: !!g.paypal && testMode.paypal() } : undefined,
+  });
 });
 
 // ลิงก์ 3-D Secure ต้องเป็น https บนโดเมนของ Omise เท่านั้น (กันพาผู้ซื้อไปที่อื่น)
@@ -326,8 +339,8 @@ api.post('/canvases/:day/buy', requireAuth, rateLimit({ name: 'buy', max: 10, wi
   const day = req.params.day;
   if (!isDay(day)) return bad(res, 'วันที่ไม่ถูกต้อง');
   const method = req.body?.method === undefined ? 'promptpay' : String(req.body.method);
-  if (!['promptpay', 'card', 'paypal'].includes(method) || !methods()[method]) return bad(res, 'ช่องทางจ่ายนี้ยังไม่เปิดใช้');
-  const gateway = gateways()[method];
+  if (!['promptpay', 'card', 'paypal'].includes(method) || !methods(isAdminReq(req))[method]) return bad(res, 'ช่องทางจ่ายนี้ยังไม่เปิดใช้');
+  const gateway = gateways(isAdminReq(req))[method];
   const token = method === 'card' && gateway === 'omise' ? String(req.body?.token || '') : null;
   if (token !== null && !/^tokn_[A-Za-z0-9_]+$/.test(token)) return bad(res, 'ข้อมูลบัตรไม่ถูกต้อง');
   const cv = (await q(`SELECT * FROM canvases WHERE day=$1`, [day])).rows[0];

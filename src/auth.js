@@ -42,6 +42,18 @@ export function requireAuth(req, res, next) {
   }
 }
 
+// ไม่บังคับล็อกอิน: ถ้ามีโทเคนที่ใช้ได้ ใส่ req.user ให้ ถ้าไม่มีหรือใช้ไม่ได้ ไปต่อแบบไม่ล็อกอิน
+export function optionalAuth(req, res, next) {
+  const h = req.headers.authorization || '';
+  if (!h.startsWith('Bearer ') || h.slice(7).startsWith('dp_')) return next();
+  let p;
+  try { p = jwt.verify(h.slice(7), config.jwtSecret); if (p.kind) return next(); } catch { return next(); }
+  q(`SELECT id, role, token_ver FROM users WHERE id=$1`, [Number(p.sub)]).then(({ rows }) => {
+    if (rows[0] && p.tv === rows[0].token_ver) req.user = { id: rows[0].id, role: rows[0].role };
+    next();
+  }, next);
+}
+
 export const requireRole = (...roles) => (req, res, next) =>
   roles.includes(req.user?.role) ? next() : res.status(403).json({ error: 'ไม่มีสิทธิ์ทำรายการนี้' });
 
