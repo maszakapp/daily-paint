@@ -697,6 +697,9 @@ addEventListener('beforeunload', e => { if (pending.size) { e.preventDefault(); 
 // นับถอยหลัง + โหลดงานคนอื่นทุก 5 วินาที
 setInterval(() => {
   if (!canvas) return;
+  // ไม่มีเวลาปิด (แคนวาสวาดต่อได้หลายวัน): ซ่อนนาฬิกานับถอยหลัง
+  $('cdBox').hidden = !canvas.ends_at;
+  if (!canvas.ends_at) return;
   const s = Math.max(0, Math.floor((Date.parse(canvas.ends_at) - Date.now()) / 1000));
   const txt = [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
   if ($('cd').dataset.v !== txt) { $('cd').dataset.v = txt; $('cd').innerHTML = [...txt].map(ch => ch === ':' ? '<i>:</i>' : `<b>${ch}</b>`).join(''); }

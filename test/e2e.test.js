@@ -12,6 +12,7 @@ const WH_SECRET = Buffer.from('test-webhook-secret').toString('base64');
 
 test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → แบ่งเงิน → ดาวน์โหลด → ถอนเงิน', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, async () => {
   process.env.DATABASE_URL = DB;
+  process.env.AUTO_CLOSE = 'on'; // เทสต์นี้ปิดวันด้วยงานเที่ยงคืนแบบเดิม
   process.env.REVENUE_SHARE = 'on'; // เทสต์นี้ตรวจการแบ่งรายได้
   process.env.OMISE_WEBHOOK_SECRET = WH_SECRET;
   process.env.OMISE_SECRET_KEY = 'skey_live_fake';
