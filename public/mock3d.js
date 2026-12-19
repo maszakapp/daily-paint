@@ -1,5 +1,6 @@
 // ภาพจำลองสินค้าแบบ 3D (แก้ว เสื้อ โปสเตอร์ใส่กรอบ มือถือ กระเป๋า)
-// รูปทรงทั้งหมดสร้างด้วยโค้ดในไฟล์นี้ ไม่ใช้โมเดลหรือภาพจากที่อื่น
+// เสื้อ แก้ว และกระเป๋าใช้โมเดลจาก Meshy AI ใน public/models/ (CC BY 4.0) โปสเตอร์กับมือถือสร้างด้วยโค้ดในไฟล์นี้
+// ถ้าโหลดโมเดลไม่ได้ จะใช้รูปทรงที่สร้างด้วยโค้ดแทน
 // ภาพที่วางบนสินค้าคือภาพเล็ก 128 พิกเซลไม่มีลายน้ำ (mock.png) ไม่ใช่ไฟล์เต็มที่ขาย
 // app.js โหลดไฟล์นี้เฉพาะตอนภาพจำลองเลื่อนเข้ามาในจอ ถ้าเครื่องไม่รองรับ WebGL จะใช้ภาพจำลองแบบเดิม
 import * as THREE from './vendor/three/three.module.min.js';
@@ -29,6 +30,137 @@ export function makeTexture(src) {
   tex.needsUpdate = true;
   return tex;
 }
+
+// ---------- โมเดลจาก Meshy (เสื้อ แก้ว กระเป๋า) ----------
+// ไฟล์ใน public/models/ ทำด้วย Meshy AI (สัญญาอนุญาต CC BY 4.0) แล้วย่อด้วย scripts/pack-model.js
+// อ่าน GLB เองแบบง่าย: มีแค่ตำแหน่งจุด (int16 หรือ float) กับลำดับสามเหลี่ยม ไม่ต้องใช้ GLTFLoader
+export const MODEL_KINDS = ['mug', 'tee', 'tote'];
+export function parseGLB(ab) {
+  const dv = new DataView(ab);
+  if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('not GLB');
+  const jl = dv.getUint32(12, true);
+  const j = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 20, jl)));
+  const bin = 20 + jl + 8, prim = j.meshes[0].primitives[0];
+  const acc = i => {
+    const a = j.accessors[i], v = j.bufferViews[a.bufferView], n = a.type === 'VEC3' ? 3 : 1;
+    const T = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5122: Int16Array }[a.componentType];
+    const stride = (v.byteStride || n * T.BYTES_PER_ELEMENT) / T.BYTES_PER_ELEMENT;
+    const raw = new T(ab, bin + (v.byteOffset || 0) + (a.byteOffset || 0), (a.count - 1) * stride + n);
+    const out = new (T === Uint32Array || T === Uint16Array ? T : Float32Array)(a.count * n);
+    const k = a.normalized && T === Int16Array ? 1 / 32767 : 1;
+    for (let c = 0; c < a.count; c++) for (let e = 0; e < n; e++) out[c * n + e] = raw[c * stride + e] * k;
+    return out;
+  };
+  const pos = acc(prim.attributes.POSITION), node = j.nodes.find(nd => nd.mesh === 0) || {};
+  const s = node.scale || [1, 1, 1], t = node.translation || [0, 0, 0];
+  for (let i = 0; i < pos.length; i++) pos[i] = pos[i] * s[i % 3] + t[i % 3];
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  if (prim.indices != null) geo.setIndex(new THREE.BufferAttribute(acc(prim.indices), 1));
+  geo.computeVertexNormals();
+  return geo;
+}
+let readModel = url => fetch(url).then(r => { if (!r.ok) throw new Error(r.status + ' ' + url); return r.arrayBuffer(); });
+// สำหรับการทดสอบและการเรนเดอร์ภาพนิ่งใน Node: อ่านไฟล์จากดิสก์แทน fetch
+export function setModelReader(fn) { readModel = fn; }
+const models = {}, loaded = {};
+// โหลดโมเดลครั้งเดียวแล้วใช้ซ้ำ ถ้าโหลดไม่ได้จะใช้รูปทรงที่สร้างด้วยโค้ดแทน (คืน null)
+export function loadModel(kind) {
+  if (!MODEL_KINDS.includes(kind)) return Promise.resolve(null);
+  return (models[kind] ??= readModel(`/models/${kind}.glb`).then(parseGLB)
+    .then(g => (loaded[kind] = g))
+    .catch(e => { console.warn('model', kind, e); return null; }));
+}
+
+// ย่อขยายโมเดลให้สูงเท่าที่ต้องการ ศูนย์กลางอยู่ที่จุดกำเนิด (cx, cz คือจุดกลางของตัวสินค้าก่อนย่อขยาย)
+function placed(src, height, cx, cz) {
+  const geo = src.clone();
+  geo.computeBoundingBox();
+  const b = geo.boundingBox, k = height / (b.max.y - b.min.y);
+  geo.translate(-(cx ?? (b.min.x + b.max.x) / 2), -(b.min.y + b.max.y) / 2, -(cz ?? (b.min.z + b.max.z) / 2));
+  geo.scale(k, k, k);
+  geo.computeBoundingBox();
+  return geo;
+}
+// ภาพพิมพ์ที่แนบไปกับผิวโมเดล: ลอกสามเหลี่ยมของผิวด้านหน้าออกมา ให้ UV ตาม uvOf แล้วยกขึ้นจากผิวนิดเดียว
+// ส่วนที่อยู่นอกกรอบภาพ (UV นอก 0..1) ไม่วาด ขอบภาพจึงคมแม้ผ้ามีรอยยับ
+function decal(geo, uvOf, lift = 0.004) {
+  const p = geo.attributes.position, n = geo.attributes.normal, ix = geo.index.array;
+  const P = [], N = [], U = [], uv = [];
+  for (let t = 0; t < ix.length; t += 3) {
+    let ok = true;
+    for (let c = 0; c < 3; c++) {
+      const i = ix[t + c];
+      uv[c] = uvOf(p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getY(i), n.getZ(i));
+      if (!uv[c]) { ok = false; break; }
+    }
+    if (!ok) continue;
+    // ข้ามสามเหลี่ยมที่อยู่นอกกรอบทั้งชิ้น
+    if (uv.every(q => q[0] < 0) || uv.every(q => q[0] > 1) || uv.every(q => q[1] < 0) || uv.every(q => q[1] > 1)) continue;
+    for (let c = 0; c < 3; c++) {
+      const i = ix[t + c], nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i);
+      P.push(p.getX(i) + nx * lift, p.getY(i) + ny * lift, p.getZ(i) + nz * lift); N.push(nx, ny, nz); U.push(...uv[c]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  return g;
+}
+// วัสดุภาพพิมพ์ที่ไม่วาดส่วนที่ UV อยู่นอกภาพ
+function clipped(m) {
+  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'if (vMapUv.x < 0.0 || vMapUv.x > 1.0 || vMapUv.y < 0.0 || vMapUv.y > 1.0) discard;\n#include <map_fragment>'); };
+  m.customProgramCacheKey = () => 'clipped-print';
+  return m;
+}
+
+// รูปทรงจากโมเดล Meshy (ด้านหน้าหันไปทาง +z ทุกชิ้น หูแก้วอยู่ทาง +x)
+const fromModel = {
+  tee(tex, src) {
+    const geo = placed(src, 2.3);
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xf6f4f0, roughness: 0.95, side: THREE.DoubleSide })));
+    // ภาพพิมพ์กลางอก ยับตามผ้า
+    const w = 0.8, cy = 0.28;
+    const pg = decal(geo, (x, y, z, nx, ny, nz) => (z > 0 && nz > 0.15 ? [(x + w / 2) / w, (y - cy + w / 2) / w] : null));
+    g.add(new THREE.Mesh(pg, clipped(print(tex, { roughness: 0.85 }))));
+    return { obj: shadowed(g), floor: geo.boundingBox.min.y, cam: [0, 0.15, 5.9], target: [0, 0, 0], sway: 0.6 };
+  },
+  mug(tex, src) {
+    // จุดกลางของตัวแก้ว: ด้านที่ไม่มีหูจับ (-x) ห่างจากแกนเท่ารัศมี
+    src.computeBoundingBox();
+    const b0 = src.boundingBox, r0 = (b0.max.z - b0.min.z) / 2;
+    const geo = placed(src, 1.8, b0.min.x + r0, (b0.min.z + b0.max.z) / 2);
+    const b = geo.boundingBox, R = (b.max.z - b.min.z) / 2;
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(geo, ceramic()));
+    // ภาพพิมพ์รอบแก้ว: สี่เหลี่ยมจัตุรัสบนผิวโค้งด้านหน้า (ห่างจากหูจับ)
+    const ph = 1.05, arc = ph / R, cy = -0.02;
+    const pg = decal(geo, (x, y, z, nx, ny, nz) => {
+      const r = Math.hypot(x, z);
+      if (r < R * 0.96 || (nx * x + nz * z) / r < 0.5) return null;
+      return [0.5 + Math.atan2(x, z) / arc, (y - cy) / ph + 0.5];
+    }, 0.003);
+    g.add(new THREE.Mesh(pg, clipped(print(tex, { roughness: 0.3 }))));
+    g.rotation.y = -0.45;
+    return { obj: shadowed(g), floor: b.min.y, cam: [0, 1.3, 6.2], target: [0, -0.05, 0] };
+  },
+  tote(tex, src) {
+    const geo = placed(src, 2.3);
+    const b = geo.boundingBox, p = geo.attributes.position;
+    // ขอบบนของตัวกระเป๋า: จุดสูงสุดของผ้าที่อยู่ริมซ้ายขวา (หูกระเป๋าอยู่ด้านใน)
+    let top = b.min.y;
+    for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) > b.max.x * 0.85) top = Math.max(top, p.getY(i));
+    const bw = b.max.x - b.min.x, w = bw * 0.62, cy = (top + b.min.y) / 2 + 0.02;
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xe8dcbf, roughness: 0.95, side: THREE.DoubleSide })));
+    const pg = decal(geo, (x, y, z, nx, ny, nz) => (z > 0 && nz > 0.2 && y < top - 0.02 ? [(x + w / 2) / w, (y - cy + w / 2) / w] : null));
+    g.add(new THREE.Mesh(pg, clipped(print(tex, { roughness: 0.9 }))));
+    g.rotation.y = -0.3;
+    return { obj: shadowed(g), floor: b.min.y, cam: [0, 0.1, 5.9], target: [0, 0, 0], sway: 0.6 };
+  },
+};
 
 // ---------- วัสดุ ----------
 const ceramic = () => new THREE.MeshPhysicalMaterial({ color: 0xfbfaf7, roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.12, side: THREE.DoubleSide });
@@ -198,8 +330,9 @@ async function environment(renderer) {
   return envTex;
 }
 
+// ใช้โมเดล Meshy ถ้าโหลดไว้แล้ว (loadModel) ไม่อย่างนั้นใช้รูปทรงที่สร้างด้วยโค้ด
 export function buildScene(kind, tex) {
-  const b = builders[kind](tex);
+  const b = loaded[kind] ? fromModel[kind](tex, loaded[kind]) : builders[kind](tex);
   const scene = new THREE.Scene();
   scene.add(b.obj);
   const hemi = new THREE.HemisphereLight(0xffffff, 0xd8d2c6, 1.3); scene.add(hemi);
@@ -230,6 +363,7 @@ export function makeRenderer(opts = {}) {
 }
 
 export async function renderStill(renderer, kind, tex, size) {
+  await loadModel(kind);
   renderer.setSize(size, size, false);
   const s = buildScene(kind, tex);
   const env = await environment(renderer);
@@ -264,6 +398,7 @@ export async function openViewer(canvas, kind, bmp) {
   const renderer = makeRenderer({ canvas });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   const tex = makeTexture(bmp);
+  await loadModel(kind);
   const s = buildScene(kind, tex);
   const env = await environment(renderer);
   if (env) { s.scene.environment = env; s.scene.environmentIntensity = 0.6; }

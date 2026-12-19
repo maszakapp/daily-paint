@@ -1,4 +1,4 @@
-// ภาพจำลองสินค้า 3D: รูปทรงสร้างด้วยโค้ด ใช้แค่ three.js ในเว็บเอง และโหลดเมื่อจำเป็น
+// ภาพจำลองสินค้า 3D: เสื้อ แก้ว กระเป๋าใช้โมเดล Meshy (มีรูปทรงจากโค้ดสำรอง) ใช้แค่ three.js ในเว็บเอง และโหลดเมื่อจำเป็น
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -24,11 +24,44 @@ test('ภาพจำลอง 3D', async t => {
     }
   });
 
+  await t.test('เสื้อ แก้ว กระเป๋าใช้โมเดล Meshy และภาพพิมพ์แนบไปกับผิวด้านหน้า', async () => {
+    M.setModelReader(async url => {
+      assert.match(url, /^\/models\/(mug|tee|tote)\.glb$/);
+      const b = await fs.readFile(new URL('../public' + url, import.meta.url));
+      return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+    });
+    const tex = M.makeTexture({ data: new Uint8Array(64 * 64 * 4).fill(120), width: 64, height: 64 });
+    for (const k of M.MODEL_KINDS) {
+      const stat = await fs.stat(new URL(`../public/models/${k}.glb`, import.meta.url));
+      assert.ok(stat.size < 700_000, `${k}.glb ใหญ่ ${stat.size}`);
+      const geo = await M.loadModel(k);
+      assert.ok(geo && geo.attributes.position.count > 10_000, k + ' โหลดโมเดลไม่ได้');
+      const s = M.buildScene(k, tex);
+      const meshes = []; s.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
+      const print = meshes.find(o => o.material.map === tex), body = meshes.find(o => o.geometry.index?.count > 30_000);
+      assert.ok(body, k + ' ต้องใช้ตัวโมเดล');
+      assert.ok(print && print.geometry.attributes.position.count > 300, k + ' ภาพพิมพ์ต้องแนบกับผิว');
+      const uv = print.geometry.attributes.uv.array;
+      assert.ok(uv.some(u => u > 0.9) && uv.some(u => u < 0.1), k + ' ภาพพิมพ์ต้องเต็มกรอบ');
+      // ภาพพิมพ์อยู่ด้านหน้าเท่านั้น
+      const n = print.geometry.attributes.normal.array;
+      for (let i = 2; i < n.length; i += 3) assert.ok(k === 'mug' || n[i] > 0, k + ' ภาพพิมพ์ไม่ควรอยู่ด้านหลัง');
+      const box = new THREE.Box3().setFromObject(s.obj), h = box.max.y - box.min.y;
+      assert.ok(h > 1.5 && h < 3, `${k} สูง ${h}`);
+    }
+    assert.equal(await M.loadModel('poster'), null);
+  });
+
   await t.test('ไม่โหลดอะไรจากเว็บอื่น และมีสัญญาอนุญาตของ three.js', async () => {
     const src = await read('public/mock3d.js');
     assert.doesNotMatch(src, /https?:\/\//);
     for (const m of src.matchAll(/(?:from|import\()\s*'([^']+)'/g)) assert.match(m[1], /^\.\/vendor\/three\//);
     assert.match(await read('public/vendor/three/LICENSE'), /MIT License/);
+    // โมเดล Meshy เป็น CC BY 4.0 ต้องให้เครดิตในตัวดู 3D และในข้อกำหนด
+    assert.match(await read('public/index.html'), /data-i18n="mock\.credit"[\s\S]*creativecommons\.org\/licenses\/by\/4\.0/);
+    const terms = await read('src/legal/terms.html');
+    assert.match(terms, /Meshy AI[^<]*<a href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/"/);
+    assert.match(terms, /made with Meshy AI/);
     for (const f of ['OrbitControls.js', 'RoomEnvironment.js']) assert.doesNotMatch(await read('public/vendor/three/' + f), /from 'three'/);
   });
 
