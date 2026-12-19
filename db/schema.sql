@@ -226,3 +226,12 @@ DO $$ BEGIN
     INSERT INTO app_settings (key, value) VALUES ('migration:launch_79', now()::text);
   END IF;
 END $$;
+
+-- สิทธิ์การใช้ภาพ 2 แบบ: personal = ใช้ส่วนตัว, commercial = เชิงพาณิชย์ (ราคาแยก ผู้ดูแลตั้งได้ทีละแคนวาส ว่าง = ค่าเริ่มต้น)
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS licence TEXT NOT NULL DEFAULT 'personal';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='orders_licence_check') THEN
+    ALTER TABLE orders ADD CONSTRAINT orders_licence_check CHECK (licence IN ('personal','commercial'));
+  END IF;
+END $$;
+ALTER TABLE canvases ADD COLUMN IF NOT EXISTS commercial_price_satang INTEGER;

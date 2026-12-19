@@ -21,6 +21,9 @@ test('ภาพจำลองสินค้าและสิทธิ์ก�
   assert.match(terms, /id="licence"/);
   assert.match(terms, /เชิงพาณิชย์/);
   assert.match(terms, /NFT/);
+  assert.match(terms, /<b>ใช้ส่วนตัว:<\/b>/);
+  assert.match(terms, /<b>Personal use:<\/b>/);
+  assert.match(terms, /<b>Commercial use:<\/b>/);
   assert.match(terms, /non-exclusive licence/);
   assert.match(terms, /keep the copyright/);
   assert.match(terms, /may not claim that you made the picture/);

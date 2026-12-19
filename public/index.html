@@ -203,6 +203,7 @@
         <label><span data-i18n="adm.regular">ราคาปกติ (บาท)</span><input id="prIn" type="number" min="20" step="1"></label>
         <label><span data-i18n="adm.launch">ราคาเปิดตัว (บาท, ว่าง = ไม่มี)</span><input id="lpIn" type="number" min="20" step="1"></label>
         <p class="mute" id="lpHint"></p>
+        <label><span data-i18n="adm.commercial">ราคาสิทธิ์เชิงพาณิชย์ (บาท)</span><input id="cpIn" type="number" min="20" step="1"></label>
         <div class="pal" id="admPal"></div>
         <button type="button" id="reroll" data-i18n="adm.reroll">สุ่มจานสีใหม่</button>
         <button data-i18n="save">บันทึก</button>
@@ -272,6 +273,12 @@
 <dialog id="methD" aria-labelledby="methT">
   <div class="stack-f">
     <div class="authtop"><h3 id="methT" style="flex:1;margin:0" data-i18n="pay.choose">เลือกวิธีจ่าย</h3><button type="button" class="x" data-close data-i18n-aria="close" aria-label="ปิด">✕</button></div>
+    <fieldset class="licpick">
+      <legend class="lbl" data-i18n="lic.choose">สิทธิ์การใช้ภาพ</legend>
+      <label class="licopt"><input type="radio" name="lic" value="personal" checked><span><b data-i18n="lic.personal">ใช้ส่วนตัว</b> <b id="licPP"></b><span class="lbl" data-i18n="lic.personalD">ใช้เอง พิมพ์ลงของใช้ของตัวเองได้ แต่ห้ามขาย</span></span></label>
+      <label class="licopt"><input type="radio" name="lic" value="commercial"><span><b data-i18n="lic.commercial">เชิงพาณิชย์</b> <b id="licCP"></b><span class="lbl" data-i18n="lic.commercialD">พิมพ์ลงสินค้าเพื่อขายได้</span></span></label>
+      <a class="lbl" href="/terms#licence" target="_blank" rel="noopener" data-i18n="shop.licenceMore">อ่านเงื่อนไข</a>
+    </fieldset>
     <button type="button" id="mPP" class="paym"><b data-i18n="pay.mPP">PromptPay</b><span class="lbl" id="mPPDesc">สแกน QR ด้วยแอปธนาคาร</span></button>
     <button type="button" id="mCard" class="paym"><b data-i18n="pay.mCard">บัตรเครดิต / เดบิต</b><span class="lbl" id="mCardDesc">Visa, Mastercard, JCB ผ่าน Omise</span></button>
     <button type="button" id="mPayPal" class="paym"><b>PayPal</b><span class="lbl" id="mPayPalDesc">จ่ายด้วยบัญชี PayPal หรือบัตรผ่าน PayPal</span></button>
