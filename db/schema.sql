@@ -195,3 +195,15 @@ END $$;
 
 -- ออเดอร์ที่สร้างตอนช่องทางจ่ายยังใช้คีย์ทดสอบ (ผู้ดูแลลองระบบ): ไม่นับเป็นยอดขาย ไม่แจกเลขฉบับ ไม่ใส่รายได้
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS test_mode BOOLEAN NOT NULL DEFAULT false;
+
+-- แคนวาสวาดได้หลายวัน: ผู้ดูแลกด "จบแคนวาส" เอง
+-- started_at = เวลาเริ่มวาด (ว่าง = เที่ยงคืนของวันที่ของแคนวาส)
+-- launch_price_satang = ราคาเปิดตัวใน LAUNCH_HOURS ชั่วโมงแรกหลังจบแคนวาส (ว่าง = ไม่มีราคาเปิดตัว)
+ALTER TABLE canvases ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ;
+-- ครั้งแรกที่เพิ่มคอลัมน์นี้: แคนวาสที่ยังเปิดอยู่ใช้ราคาใหม่ (เปิดตัว 99 บาท แล้ว 149 บาท) แทนราคาเดิม 49 บาท
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='canvases' AND column_name='launch_price_satang') THEN
+    ALTER TABLE canvases ADD COLUMN launch_price_satang INTEGER;
+    UPDATE canvases SET price_satang=14900, launch_price_satang=9900 WHERE status='open';
+  END IF;
+END $$;

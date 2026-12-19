@@ -86,11 +86,11 @@
     </div>
 
     <aside class="info">
-      <div class="dayno"><span id="dayNo">DAY –</span></div>
+      <div class="dayno"><span id="dayNo">DAY –</span> <em id="startedOn" class="lbl"></em></div>
       <h1 id="themeH" data-i18n="paint.loading">กำลังโหลด…</h1>
       <div class="cdbox" id="cdBox"><span class="lbl" data-i18n="paint.closesIn">แคนวาสปิดในอีก</span><div id="cd" class="flip"></div></div>
       <div class="quota">
-        <div class="qhead"><span><b id="used">0</b></span><span class="lbl" data-i18n="paint.pxToday">พิกเซลของคุณบนแคนวาสวันนี้</span></div>
+        <div class="qhead"><span><b id="used">0</b></span><span class="lbl" data-i18n="paint.pxToday">พิกเซลของคุณบนแคนวาสนี้</span></div>
         <div id="meter" class="qbar" aria-hidden="true"></div>
         <div class="lbl" id="pendingTx" data-i18n="paint.noChanges">ยังไม่มีการเปลี่ยนแปลง</div>
       </div>
@@ -198,10 +198,19 @@
         <label><span data-i18n="adm.day">วัน</span><select id="thDay"></select></label>
         <label><span data-i18n="adm.themeTh">ธีม (ไทย)</span><input id="thIn" maxlength="60"></label>
         <label><span data-i18n="adm.themeEn">ธีม (อังกฤษ)</span><input id="thEnIn" maxlength="60"></label>
-        <label><span data-i18n="adm.price">ราคา (บาท)</span><input id="prIn" type="number" min="20" step="1"></label>
+        <label><span data-i18n="adm.regular">ราคาปกติ (บาท)</span><input id="prIn" type="number" min="20" step="1"></label>
+        <label><span data-i18n="adm.launch">ราคาเปิดตัว (บาท, ว่าง = ไม่มี)</span><input id="lpIn" type="number" min="20" step="1"></label>
+        <p class="mute" id="lpHint"></p>
         <div class="pal" id="admPal"></div>
         <button type="button" id="reroll" data-i18n="adm.reroll">สุ่มจานสีใหม่</button>
         <button data-i18n="save">บันทึก</button>
+      </form>
+      <h3 data-i18n="adm.finish">จบแคนวาสนี้</h3>
+      <form id="finF" class="stack-f">
+        <p class="mute" id="finHint"></p>
+        <label><span data-i18n="adm.nextTheme">ธีมแคนวาสถัดไป (ไทย)</span><input id="nxIn" maxlength="60" required></label>
+        <label><span data-i18n="adm.nextThemeEn">ธีมแคนวาสถัดไป (อังกฤษ)</span><input id="nxEnIn" maxlength="60"></label>
+        <button class="danger" data-i18n="adm.finish">จบแคนวาสนี้</button>
       </form>
     </div>
     <div class="card"><h3 data-i18n="adm.users">ผู้ใช้</h3><p class="mute" data-i18n="adm.usersHint">ตั้งเพื่อนๆ เป็น “นักวาด” เพื่อให้วาดและรับส่วนแบ่งได้</p><ul id="users" class="list"></ul></div>
