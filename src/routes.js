@@ -14,7 +14,7 @@ import { stripeEnabled, createStripeSession, syncStripeOrder, verifyStripeSignat
 import { applyCharge } from './payments.js';
 import * as storage from './storage.js';
 import { renderLive, renderCanvas, renderPreview, bgIndex } from './render.js';
-import { recordSave, loadOps, coarsen, ERASE } from './replay.js';
+import { recordSave, replayData, ERASE } from './replay.js';
 import { rateLimit, loginLocked, loginFailed, loginOk } from './security.js';
 import { START_DAY } from './config.js';
 
@@ -192,7 +192,10 @@ async function canvasPayload(day, withPixels) {
       `SELECT p.x,p.y,p.color,p.painter_id FROM pixels p WHERE p.day=$1`, [day]);
     // ส่งแบบย่อ: ตำแหน่ง*16+สี และรหัสนักวาด เพื่อลดขนาดข้อมูล
     out.pixels = rows.map(r => [(r.y * 256 + r.x) * 16 + r.color, r.painter_id]);
-    const ids = [...new Set(rows.map(r => r.painter_id))];
+    // เลเยอร์ของแขก (คนนอกทีม) แยกจากแคนวาสหลัก
+    const gs = (await q(`SELECT x,y,color,user_id FROM guest_pixels WHERE day=$1`, [day])).rows;
+    out.guest = gs.map(r => [(r.y * 256 + r.x) * 16 + r.color, r.user_id]);
+    const ids = [...new Set([...rows.map(r => r.painter_id), ...gs.map(r => r.user_id)])];
     const us = ids.length ? (await q(`SELECT id, display_name, avatar_ver, avatar IS NOT NULL AS has FROM users WHERE id = ANY($1)`, [ids])).rows : [];
     out.painters = Object.fromEntries(us.map(u => [u.id, u.display_name]));
     out.avatars = Object.fromEntries(us.filter(u => u.has).map(u => [u.id, u.avatar_ver]));
@@ -211,16 +214,56 @@ api.get('/canvas/today', rateLimit({ name: 'today', max: 600, windowMs: 60e3 }),
 }));
 
 // วาด/ลบพิกเซล (เฉพาะนักวาด) — สิทธิ์ตรวจที่เซิร์ฟเวอร์
-api.post('/canvas/today/pixels', allowAse, requireAuth, requireRole('painter', 'admin'), rateLimit({ name: 'paint', max: 60, windowMs: 60e3, by: 'user' }), wrap(async (req, res) => {
+// ตรวจข้อมูลพิกเซลที่ส่งมา (ใช้ทั้งแคนวาสหลักและเลเยอร์แขก) คืน { set, erase, day } หรือ { error, status }
+async function readPixelBody(req) {
   const set = Array.isArray(req.body?.set) ? req.body.set : [];
   const erase = Array.isArray(req.body?.erase) ? req.body.erase : [];
-  if (set.length + erase.length > 20000) return bad(res, 'ส่งพิกเซลมากเกินไปในครั้งเดียว');
+  if (set.length + erase.length > 20000) return { error: 'ส่งพิกเซลมากเกินไปในครั้งเดียว' };
   const okXY = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < 256 && y < 256;
-  for (const p of set) if (!Array.isArray(p) || !okXY(p[0], p[1]) || !Number.isInteger(p[2]) || p[2] < 0 || p[2] > 15) return bad(res, 'ข้อมูลพิกเซลไม่ถูกต้อง');
-  for (const p of erase) if (!Array.isArray(p) || !okXY(p[0], p[1])) return bad(res, 'ข้อมูลพิกเซลไม่ถูกต้อง');
+  for (const p of set) if (!Array.isArray(p) || !okXY(p[0], p[1]) || !Number.isInteger(p[2]) || p[2] < 0 || p[2] > 15) return { error: 'ข้อมูลพิกเซลไม่ถูกต้อง' };
+  for (const p of erase) if (!Array.isArray(p) || !okXY(p[0], p[1])) return { error: 'ข้อมูลพิกเซลไม่ถูกต้อง' };
   const day = await currentDay();
   // ถ้าส่งวันที่มาด้วย (เช่น จากสคริปต์ Aseprite) ต้องเป็นวันนี้ เพราะสีอ้างอิงจานสีของวันนั้น
-  if (req.body?.day !== undefined && req.body.day !== day) return bad(res, 'จานสีไม่ตรงกับแคนวาสวันนี้ โหลดจานสีของวันนี้ใหม่ก่อนส่ง', 409);
+  if (req.body?.day !== undefined && req.body.day !== day) return { error: 'จานสีไม่ตรงกับแคนวาสวันนี้ โหลดจานสีของวันนี้ใหม่ก่อนส่ง', status: 409 };
+  return { set, erase, day };
+}
+
+// เลเยอร์ของแขก: ใครล็อกอินก็วาดเล่นได้ (ทับกันได้ ลบได้เฉพาะของตัวเอง) ไม่นับในภาพที่ขาย
+api.post('/canvas/today/guest-pixels', requireAuth, rateLimit({ name: 'guest', max: 60, windowMs: 60e3, by: 'user' }), wrap(async (req, res) => {
+  const b = await readPixelBody(req);
+  if (b.error) return bad(res, b.error, b.status);
+  const { set, erase, day } = b;
+  const result = await tx(async c => {
+    const cv = (await c.query(`SELECT status, palette FROM canvases WHERE day=$1 FOR UPDATE`, [day])).rows[0];
+    if (cv.status !== 'open') return { error: 'แคนวาสวันนี้ปิดแล้ว' };
+    if (set.some(p => p[2] >= cv.palette.length)) return { error: `วันนี้มีสี 0–${cv.palette.length - 1} เท่านั้น` };
+    if (erase.length)
+      await c.query(
+        `DELETE FROM guest_pixels g USING unnest($2::smallint[], $3::smallint[]) AS t(x,y)
+          WHERE g.day=$1 AND g.x=t.x AND g.y=t.y AND g.user_id=$4`,
+        [day, erase.map(p => p[0]), erase.map(p => p[1]), req.user.id]);
+    const uniq = new Map(set.map(([x, y, col]) => [y * 256 + x, col]));
+    if (uniq.size) {
+      const xs = [], ys = [], cs = [];
+      for (const [i, col] of uniq) { xs.push(i % 256); ys.push(i >> 8); cs.push(col); }
+      await c.query(
+        `INSERT INTO guest_pixels (day,x,y,color,user_id)
+         SELECT $1, t.x, t.y, t.c, $5 FROM unnest($2::smallint[], $3::smallint[], $4::smallint[]) AS t(x,y,c)
+         ON CONFLICT (day,x,y) DO UPDATE SET color=EXCLUDED.color, user_id=EXCLUDED.user_id, updated_at=now()`,
+        [day, xs, ys, cs, req.user.id]);
+    }
+    const used = (await c.query(`SELECT COUNT(*)::int AS n FROM guest_pixels WHERE day=$1 AND user_id=$2`, [day, req.user.id])).rows[0].n;
+    await c.query(`UPDATE canvases SET rev=rev+1 WHERE day=$1`, [day]);
+    return { used };
+  });
+  if (result.error) return bad(res, result.error, 409);
+  res.json({ used: result.used });
+}));
+
+api.post('/canvas/today/pixels', allowAse, requireAuth, requireRole('painter', 'admin'), rateLimit({ name: 'paint', max: 60, windowMs: 60e3, by: 'user' }), wrap(async (req, res) => {
+  const b = await readPixelBody(req);
+  if (b.error) return bad(res, b.error, b.status);
+  const { set, erase, day } = b;
   const result = await tx(async c => {
     const cv = (await c.query(`SELECT status, palette FROM canvases WHERE day=$1 FOR UPDATE`, [day])).rows[0];
     if (cv.status !== 'open') return { error: 'แคนวาสวันนี้ปิดแล้ว' };
@@ -282,7 +325,6 @@ api.get('/canvases/:day/preview.png', wrap(async (req, res) => {
 // วันที่ยังวาดอยู่: ทุกคนดูแบบละเอียดได้ (แคนวาสเปิดให้ทุกคนเห็นอยู่แล้ว)
 // วันที่ปิดแล้ว: ละเอียดเฉพาะคนที่ซื้อภาพนั้นและผู้ดูแล คนอื่นได้แบบหยาบ 64×64 (ไม่เปิดเผยภาพที่ขาย)
 // ไม่บอกว่าใครวาดอะไร (เหมือนหน้าร้านที่บอกแค่รายชื่อและจำนวนพิกเซล)
-const coarseCache = new Map(); // day -> Buffer (เฉพาะวันที่ปิดแล้ว ซึ่งไม่เปลี่ยนอีก)
 api.get('/canvases/:day/replay', optionalAuth, rateLimit({ name: 'replay', max: 30, windowMs: 60e3 }), wrap(async (req, res) => {
   const day = req.params.day;
   if (!isDay(day)) return bad(res, 'วันที่ไม่ถูกต้อง');
@@ -291,12 +333,8 @@ api.get('/canvases/:day/replay', optionalAuth, rateLimit({ name: 'replay', max: 
   let full = cv.status === 'open' || req.user?.role === 'admin';
   if (!full && req.user) full = (await q(
     `SELECT 1 FROM orders WHERE day=$1 AND buyer_id=$2 AND status='paid' AND refunded_satang < amount_satang LIMIT 1`, [day, req.user.id])).rowCount > 0;
-  let ops;
-  if (full) ops = await loadOps(day);
-  else {
-    ops = coarseCache.get(day);
-    if (!ops) { ops = coarsen(await loadOps(day)); if (coarseCache.size > 200) coarseCache.clear(); coarseCache.set(day, ops); }
-  }
+  const data = await replayData(day); // ย่อและเก็บไว้แล้ว คำนวณใหม่เฉพาะเมื่อมีการบันทึกเพิ่ม
+  const ops = full ? data.full : data.coarse;
   if (!ops.length) return bad(res, 'วันนี้ไม่มีประวัติการวาดให้เล่นย้อน', 404);
   res.set('Cache-Control', 'private, no-store').json({
     day, palette: cv.palette, bg: bgIndex(cv.palette), mode: full ? 'full' : 'coarse', size: full ? 256 : 64, count: ops.length / 3, ops: ops.toString('base64'),
@@ -646,6 +684,17 @@ api.post('/admin/canvases/:day/finish', ...admin, wrap(async (req, res) => {
   const r = await finishCanvas(day, { theme, theme_en: themeEn, price_satang: price, launch_price_satang: launch });
   if (r.error) return bad(res, r.error, r.status);
   res.json({ finished: await canvasPayload(r.finished, false), next: await canvasPayload(r.next, false) });
+}));
+
+// ล้างเลเยอร์ของแขก ทั้งหมด หรือเฉพาะคนเดียว (?user=รหัส)
+api.delete('/admin/canvases/:day/guest', ...admin, wrap(async (req, res) => {
+  const day = req.params.day;
+  if (!isDay(day)) return bad(res, 'วันที่ไม่ถูกต้อง');
+  const user = req.query.user !== undefined ? Number(req.query.user) : null;
+  if (user !== null && !Number.isInteger(user)) return bad(res, 'ผู้ใช้ไม่ถูกต้อง');
+  const r = await q(`DELETE FROM guest_pixels WHERE day=$1 AND ($2::int IS NULL OR user_id=$2)`, [day, user]);
+  await q(`UPDATE canvases SET rev=rev+1 WHERE day=$1`, [day]);
+  res.json({ removed: r.rowCount });
 }));
 
 api.get('/admin/canvases/:day', ...admin, wrap(async (req, res) => {

@@ -90,6 +90,18 @@ test('คำสั่ง curl ของสคริปต์ Aseprite', { skip: 
   assert.equal(exported, '[\n{"point":{"x":0,"y":0},"color":1},\n{"point":{"x":79,"y":5},"color":7},\n{"point":{"x":255,"y":255},"color":3}\n]');
   assert.deepEqual(decodePointsWith(exported, 8).cells, [[0, 0, 1], [79, 5, 7], [255, 255, 3]]);
 
+  // ไฟล์ Export มีวันที่ด้วย เว็บรู้ว่ามาจากจานสีของวันไหน
+  const withDay = unhex(runLua(HEX + 'local g = {}; g[0] = 1; print(hex((DP.encodeExport("2026-12-19", g))))'));
+  assert.equal(withDay, '{"day":"2026-12-19","pixels":[\n{"point":{"x":0,"y":0},"color":1}\n]}');
+  assert.deepEqual(decodePointsWith(withDay, 8), { date: '2026-12-19', cells: [[0, 0, 1]], skipped: 0, outside: 0 });
+
+  // Windows ชื่อผู้ใช้ภาษาไทย: ใช้โฟลเดอร์ Public แทนที่อยู่ที่ cmd.exe อ่านเพี้ยน
+  const safe = (p, win, pub) => unhex(runLua(HEX + `print(hex(DP.safeTempDir(${JSON.stringify(p)}, ${win}, ${pub === null ? 'nil' : JSON.stringify(pub)})))`));
+  assert.equal(safe('C:\\Users\\สมชาย\\AppData\\Local\\Temp', true, 'C:\\Users\\Public'), 'C:\\Users\\Public');
+  assert.equal(safe('C:\\Users\\สมชาย\\AppData\\Local\\Temp', true, null), 'C:\\Users\\Public');
+  assert.equal(safe('C:\\Users\\Som\\AppData\\Local\\Temp', true, 'C:\\Users\\Public'), 'C:\\Users\\Som\\AppData\\Local\\Temp');
+  assert.equal(safe('/tmp/สมชาย', false, null), '/tmp/สมชาย'); // macOS/Linux ไม่เปลี่ยน
+
   // สคริปต์เลือกสีพื้นหลังแบบเดียวกับเว็บ (Lua นับลำดับจาก 1)
   const bgLua = runLua('print(DP.bgIndex({{27,42,74},{42,157,143},{233,196,106},{253,240,213},{244,162,97}}))').trim();
   assert.equal(bgLua, '4');

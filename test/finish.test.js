@@ -46,6 +46,10 @@ test('จบแคนวาสและราคาเปิดตัว', { ski
     // ราคาไม่ถูกต้อง
     assert.equal((await call(`/api/admin/canvases/${d1.day}/finish`, { method: 'POST', token: adm.token, body: { theme: 'ป่า', price_satang: 100 } })).status, 400);
 
+    // เลเยอร์แขกของ DAY 1 ถูกลบเมื่อจบแคนวาส
+    const g = (await call('/api/auth/register', { method: 'POST', body: { email: 'g@x.th', password: 'password123' } })).data;
+    assert.equal((await call('/api/canvas/today/guest-pixels', { method: 'POST', token: g.token, body: { set: [[9, 9, 1]], day: d1.day } })).status, 200);
+
     const fin = await call(`/api/admin/canvases/${d1.day}/finish`, { method: 'POST', token: adm.token,
       body: { theme: 'ป่า', theme_en: 'Forest', price_satang: 14900, launch_price_satang: 9900 } });
     assert.equal(fin.status, 200, JSON.stringify(fin.data));
@@ -58,6 +62,7 @@ test('จบแคนวาสและราคาเปิดตัว', { ski
     assert.equal(fin.data.next.theme, 'ป่า');
     assert.equal(fin.data.next.theme_en, 'Forest');
     assert.equal(fin.data.next.status, 'open');
+    assert.equal((await pool.query(`SELECT COUNT(*)::int AS n FROM guest_pixels`)).rows[0].n, 0);
 
     // แคนวาสปัจจุบันเปลี่ยนเป็น DAY 2 และงานที่ส่งมาด้วยวันของ DAY 1 ถูกปฏิเสธ
     const d2 = (await call('/api/canvas/today')).data;

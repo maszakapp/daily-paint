@@ -14,7 +14,20 @@ if (DB) process.env.DATABASE_URL = DB;
   process.env.AUTO_CLOSE = 'on'; // เทสต์นี้ปิดวันด้วยงานเที่ยงคืนแบบเดิม
 process.env.JWT_SECRET = 'replay-test-secret';
 process.env.STORAGE_DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'paint-replay-'));
-const { coarsen, encodeOps, ERASE, seedReplayBaselines } = await import('../src/replay.js');
+const { coarsen, encodeOps, ERASE, seedReplayBaselines, compactSaves } = await import('../src/replay.js');
+
+test('ประวัติยาวเกินถูกย่อ แต่ภาพตอนจบเหมือนเดิม', () => {
+  // 400 ครั้ง ครั้งละ 1,000 จุด วาดทับที่เดิมซ้ำๆ = 400,000 จุด เกินเพดาน 150,000
+  const saves = Array.from({ length: 400 }, (_, k) => encodeOps(Array.from({ length: 1000 }, (_, i) => [i % 256, (i >> 8) + (k % 4) * 4, k % 8])));
+  const out = compactSaves(saves);
+  const total = b => b.reduce((s, x) => s + x.length / 3, 0);
+  assert.ok(total(out) <= 150000, `ย่อแล้วเหลือ ${total(out)}`);
+  const final = bufs => { const m = new Map(); for (const b of bufs) for (let i = 0; i < b.length; i += 3) m.set(b[i + 1] * 256 + b[i], b[i + 2]); return [...m].sort((a, b) => a[0] - b[0]).join(); };
+  assert.equal(final(out), final(saves));
+  // ประวัติสั้นไม่ถูกแตะ
+  const small = saves.slice(0, 5);
+  assert.equal(compactSaves(small), small);
+});
 
 test('แบบหยาบ: ช่อง 4×4 ขึ้นสีเมื่อวาดครบ 4 จุด และหายเมื่อถูกลบ', () => {
   const ops = encodeOps([[0, 0, 2], [1, 0, 2], [2, 0, 2], [3, 0, 2], [5, 5, 1], [0, 0, ERASE]]);

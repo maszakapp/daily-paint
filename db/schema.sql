@@ -196,6 +196,17 @@ END $$;
 -- ออเดอร์ที่สร้างตอนช่องทางจ่ายยังใช้คีย์ทดสอบ (ผู้ดูแลลองระบบ): ไม่นับเป็นยอดขาย ไม่แจกเลขฉบับ ไม่ใส่รายได้
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS test_mode BOOLEAN NOT NULL DEFAULT false;
 
+-- เลเยอร์ของแขก: คนนอกทีมวาดเล่นบนเลเยอร์แยกทับแคนวาส (ซ่อนได้) ไม่อยู่ในภาพที่ขาย ไม่อยู่ในเล่นย้อน
+CREATE TABLE IF NOT EXISTS guest_pixels (
+  day        DATE NOT NULL REFERENCES canvases(day),
+  x          SMALLINT NOT NULL CHECK (x BETWEEN 0 AND 255),
+  y          SMALLINT NOT NULL CHECK (y BETWEEN 0 AND 255),
+  color      SMALLINT NOT NULL CHECK (color BETWEEN 0 AND 15),
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (day, x, y)
+);
+
 -- แคนวาสวาดได้หลายวัน: ผู้ดูแลกด "จบแคนวาส" เอง
 -- started_at = เวลาเริ่มวาด (ว่าง = เที่ยงคืนของวันที่ของแคนวาส)
 -- launch_price_satang = ราคาเปิดตัวใน LAUNCH_HOURS ชั่วโมงแรกหลังจบแคนวาส (ว่าง = ไม่มีราคาเปิดตัว)

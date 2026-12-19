@@ -11,7 +11,7 @@ import { applyCharge } from './payments.js';
 import { paypalEnabled, syncPaypalOrder } from './paypal.js';
 import { stripeEnabled, syncStripeOrder } from './stripe.js';
 import * as storage from './storage.js';
-import { seedReplayBaselines } from './replay.js';
+import { seedReplayBaselines, compactDayHistory } from './replay.js';
 
 // ชื่อไฟล์ภาพตัวอย่างแบบมีลายน้ำ (ไฟล์ preview.png แบบเก่าไม่มีลายน้ำ จะถูกสร้างใหม่)
 export const previewKey = day => `canvases/${day}/preview-wm.png`;
@@ -60,6 +60,9 @@ export async function snapshotDay(day, now = Date.now(), { force = false } = {})
   const imageKey = await storage.put(`canvases/${day}/full.png`, full);
   const pKey = await storage.put(previewKey(day), preview);
   await q(`UPDATE canvases SET image_key=$2, preview_key=$3 WHERE day=$1`, [day, imageKey, pKey]);
+  // จบแคนวาสแล้ว (ผู้ดูแลกดจบ หรือปิดวันในโหมด AUTO_CLOSE): ย่อประวัติเล่นย้อน และลบเลเยอร์แขก (ไม่ใช่ส่วนของภาพที่ขาย)
+  await tx(c => compactDayHistory(c, day)).catch(e => console.error('[jobs] compact replay', e));
+  await q(`DELETE FROM guest_pixels WHERE day=$1`, [day]).catch(e => console.error('[jobs] guest layer', e));
   return true;
 }
 
