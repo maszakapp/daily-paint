@@ -208,6 +208,9 @@ textarea{width:100%;border:1px solid var(--hair);border-radius:12px;padding:10px
 .gbox .or{display:flex;align-items:center;gap:10px;text-align:center}
 .gbox .or::before,.gbox .or::after{content:"";flex:1;border-top:1px solid var(--hair)}
 .gbtn{width:100%;min-height:52px;border-radius:18px;font-weight:600}
+.legal-links{text-align:center;margin:0}
+footer.legal-links{padding:28px 16px 36px}
+.legal-links a{color:inherit}
 .x{min-width:42px;min-height:42px;border:0;background:var(--soft);border-radius:12px;font-size:16px;padding:0}
 .pw{position:relative;display:block}
 .pw input{padding-right:52px}

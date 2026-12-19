@@ -17,6 +17,8 @@ export const config = {
   painterSharePercent: num(process.env.PAINTER_SHARE_PERCENT, 90),
   minPayoutSatang: num(process.env.MIN_PAYOUT_SATANG, 10000),
   storageDir: process.env.STORAGE_DIR || './storage',
+  // อีเมลติดต่อที่แสดงในหน้านโยบายความเป็นส่วนตัวและข้อกำหนด
+  contactEmail: (process.env.CONTACT_EMAIL || 'maszakapp@gmail.com').trim(),
   // เข้าสู่ระบบด้วย Google (ไม่ตั้ง = ไม่แสดงปุ่ม)
   googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
   googleClientSecret: (process.env.GOOGLE_CLIENT_SECRET || '').trim(),

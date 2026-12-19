@@ -8,7 +8,7 @@ const D = {
   'auth.regHint': ['สมัครฟรี ใช้แค่อีเมลกับรหัสผ่าน ระบบตั้งชื่อที่แสดงให้แบบสุ่ม เปลี่ยนเองได้ในหน้าตั้งค่า', 'Free — just an email and a password. You get a random display name that you can change in Settings.'], 'auth.passHint': ['อย่างน้อย 8 ตัว', 'At least 8 characters'], 'auth.show': ['แสดงรหัสผ่าน', 'Show password'],
   'auth.toReg': ['ยังไม่มีบัญชี? สมัครสมาชิก', 'No account yet? Sign up'], 'auth.toLogin': ['มีบัญชีแล้ว? เข้าสู่ระบบ', 'Have an account? Log in'],
   'auth.name': ['ชื่อที่แสดง (ไม่บังคับ)', 'Display name (optional)'], 'auth.namePh': ['เว้นว่าง = ใช้ชื่อจากอีเมล', 'Leave empty to use your email name'], 'auth.email': ['อีเมล', 'Email'], 'auth.pass': ['รหัสผ่าน', 'Password'],
-  'auth.loggedOut': ['ออกจากระบบแล้ว', 'Logged out'], 'auth.or': ['หรือ', 'or'], 'auth.google': ['ดำเนินการต่อด้วย Google', 'Continue with Google'],
+  'auth.loggedOut': ['ออกจากระบบแล้ว', 'Logged out'], 'auth.or': ['หรือ', 'or'], 'legal.terms': ['ข้อกำหนดการใช้งาน', 'Terms of Use'], 'legal.privacy': ['นโยบายความเป็นส่วนตัว', 'Privacy Policy'], 'auth.google': ['ดำเนินการต่อด้วย Google', 'Continue with Google'],
   'auth.linked': ['ผูกบัญชีกับ Google แล้ว เพื่อความปลอดภัย รหัสผ่านเดิม รหัสเชื่อม Aseprite และเลข PromptPay ถูกล้าง ตั้งใหม่ได้ในหน้าตั้งค่าและหน้ารายได้', 'Your account is now linked to Google. For safety, the old password, Aseprite codes and PromptPay number were cleared. Set them again in Settings and Earnings.'],
   'autherr.expired': ['หมดเวลาเข้าสู่ระบบด้วย Google ลองกดใหม่อีกครั้ง', 'Google sign-in timed out. Please try again.'],
   'autherr.state': ['เข้าสู่ระบบด้วย Google ไม่สำเร็จ ลองกดใหม่อีกครั้ง', "Google sign-in didn't complete. Please try again."],

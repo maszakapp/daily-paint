@@ -44,7 +44,7 @@ googleAuth.get('/api/auth/google/start', rateLimit({ name: 'gstart', max: 30, wi
   res.append('Set-Cookie', `${COOKIE}=${encodeURIComponent(signed)}; Max-Age=600; ${cookieAttrs(req)}`);
   const u = new URL(GOOGLE_AUTH_URL);
   u.search = new URLSearchParams({
-    client_id: config.googleClientId, redirect_uri: redirectUri(), response_type: 'code', scope: 'openid email profile',
+    client_id: config.googleClientId, redirect_uri: redirectUri(), response_type: 'code', scope: 'openid email',
     state, nonce, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account',
   }).toString();
   res.set('Cache-Control', 'no-store').redirect(302, u.toString());
