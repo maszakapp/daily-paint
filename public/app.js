@@ -52,9 +52,6 @@ function setAuth(data) {
   stats();
   if (canvas) loadCanvas(); // สิทธิ์เปลี่ยน: เลือกเลเยอร์ที่แก้ได้ใหม่ (ทีม = แคนวาสหลัก, คนอื่น = เลเยอร์แขก)
 }
-// ซ่อน/แสดงเลเยอร์แขก (จำไว้ในเครื่อง)
-$('showGuest').checked = showGuest;
-$('showGuest').onchange = e => { showGuest = e.target.checked; localStorage.setItem('showGuest', showGuest ? '1' : '0'); draw(); };
 
 // ---------- เข้าสู่ระบบ ----------
 let regMode = false;
@@ -105,6 +102,9 @@ let server = new Map();         // เลเยอร์ที่ฉันแก
 let other = new Map();          // อีกเลเยอร์หนึ่ง (แก้ไม่ได้)
 // เลเยอร์แขก: คนนอกทีมวาดเล่นบนเลเยอร์แยกทับแคนวาสหลัก ไม่อยู่ในภาพที่ขาย ทุกคนซ่อน/แสดงได้
 let guestMode = false, showGuest = localStorage.getItem('showGuest') !== '0';
+// ซ่อน/แสดงเลเยอร์แขก (จำไว้ในเครื่อง)
+$('showGuest').checked = showGuest;
+$('showGuest').onchange = e => { showGuest = e.target.checked; localStorage.setItem('showGuest', showGuest ? '1' : '0'); draw(); };
 const isTeam = () => !!me && (me.role === 'painter' || me.role === 'admin');
 let pending = new Map();        // ตำแหน่ง -> สี (0-7) หรือ -1 = ลบ
 let undoS = [], redoS = [], stroke = null;
