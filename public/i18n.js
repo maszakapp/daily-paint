@@ -114,7 +114,7 @@ const D = {
   'adm.commercial': ['ราคาสิทธิ์เชิงพาณิชย์ (บาท)', 'Commercial licence price (THB)'],
   'shop.licenceMore': ['อ่านเงื่อนไข', 'Read the terms'],
   'mock.title': ['ตัวอย่างการนำไปใช้', 'Ideas for using the picture'],
-  'mock.note': ['ภาพสินค้าเหล่านี้เป็นไอเดียตัวอย่างเท่านั้น ผู้ซื้อได้ไฟล์ภาพดิจิทัลไปทำเอง เราไม่ได้ผลิตหรือส่งสินค้า', "These products are ideas only. You get a digital image file to use yourself. We don't make or ship any products."],
+  'mock.note': ['ภาพเหล่านี้เป็นตัวอย่างไอเดีย ซื้อไฟล์ภาพไปแล้วจะนำไปทำของอย่างอื่นก็ได้ แต่ถ้าจะทำขาย ต้องเลือกสิทธิ์เชิงพาณิชย์ เราไม่ได้ผลิตหรือส่งสินค้า', "These are just example ideas. Once you buy the file, you can make other things with it too. To sell what you make, pick the commercial licence. We don't make or ship products."],
   'pay.digital': ['คุณจะได้ไฟล์ภาพ PNG เท่านั้น ไม่มีสินค้าจริงจัดส่ง', 'You get a PNG image file only. No physical product is shipped.'],
   'mock.drag': ['ลากเพื่อหมุนดู ภาพบนสินค้าเป็นภาพตัวอย่างขนาดเล็ก', 'Drag to turn it around. The picture on the product is a small preview.'],
   'mock.credit': ['โมเดลเสื้อ แก้ว และกระเป๋า: Meshy AI', 'Shirt, mug and tote bag models: Meshy AI'],
