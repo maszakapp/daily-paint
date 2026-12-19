@@ -104,6 +104,7 @@ async function loadCanvas() {
     $('dayNo').textContent = 'DAY ' + d.number;
     applyDayColors(d.palette);
     $('themeH').removeAttribute('data-i18n'); $('themeH').textContent = themeOf(d);
+    $('replayToday').hidden = !d.has_replay;
     draw();
   } catch (e) { toast(t('paint.loadFail', e.message), true); }
 }
@@ -675,11 +676,12 @@ async function showShop() {
         <div><span class="tag">DAY ${c.number} · ${esc(t('shop.onSale'))}</span><h4>${esc(themeOf(c))}</h4>
         <div class="meta mute" style="margin:0 0 6px"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
         <div class="who mute" style="margin:0 0 18px">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
-        <button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button><div class="mute" style="margin-top:10px" data-end="${esc(c.sale_ends_at)}"></div></div></div>`;
+        <button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button><div class="mute" style="margin-top:10px" data-end="${esc(c.sale_ends_at)}"></div>${replayBtn(c)}</div></div>`;
       return `<div class="card"><img src="${esc(c.preview_url || '')}" alt="DAY ${c.number}" loading="lazy">
         <h4>DAY ${c.number} · ${esc(themeOf(c))}</h4>
         <div class="meta mute"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
         <div class="who mute">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
+        ${replayBtn(c)}
         ${onSale ? `<button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}">${t('shop.buy', baht(c.price_satang))}</button><div class="mute" data-end="${esc(c.sale_ends_at)}"></div>` : '<div class="mute">' + t('shop.closed') + '</div>'}</div>`;
     }).join('');
   } catch (e) { L.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
@@ -717,6 +719,7 @@ function showWaiting(title) {
   if (!$('payD').open) $('payD').showModal();
 }
 $('shopL').onclick = async e => {
+  const r = e.target.closest('[data-replay]'); if (r) return openReplay(r.dataset.replay, +r.dataset.n);
   const b = e.target.closest('[data-buy]'); if (!b || needLogin()) return;
   b.disabled = true;
   try {
@@ -788,10 +791,64 @@ async function showLibrary() {
     const list = await api('/me/library');
     L.innerHTML = list.length ? list.map(x => `<div class="card"><img src="${esc(x.preview_url)}" alt="DAY ${x.number}" loading="lazy">
       <h4>DAY ${x.number} · ${esc(themeOf(x))}</h4><div class="mute" style="margin-bottom:8px">${t('lib.edition', { a: x.edition_no, b: x.edition_total })}</div>
-      <a class="btn big" href="${esc(x.download_url)}">${t('pay.download')}</a></div>`).join('')
+      <a class="btn big" href="${esc(x.download_url)}">${t('pay.download')}</a>${replayBtn(x)}</div>`).join('')
       : '<p class="empty">' + t('lib.empty') + ' <a href="#shop" style="color:#fff">' + t('nav.shop') + '</a></p>';
   } catch (e) { L.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
 }
+
+$('libL').onclick = e => { const r = e.target.closest('[data-replay]'); if (r) openReplay(r.dataset.replay, +r.dataset.n); };
+
+// ================= เล่นย้อนการวาด =================
+// เล่นตามลำดับที่บันทึกจริง ราว 20 วินาทีที่ความเร็ว 1× ไม่ว่าจะมีกี่พิกเซล
+function replayBtn(c) { return c.has_replay ? `<button type="button" class="ghost replay-b" data-replay="${esc(c.day)}" data-n="${Number(c.number)}">${t('replay.btn')}</button>` : ''; }
+const RP = { ops: null, size: 256, rgb: [], pos: 0, playing: false, timer: 0, img: null };
+function replayDrawTo(target) {
+  const cvs = $('replayCv'), g = cvs.getContext('2d'), n = RP.size, o = RP.ops;
+  if (target < RP.pos) { RP.img = g.createImageData(n, n); RP.img.data.fill(255); RP.pos = 0; }
+  const d = RP.img.data;
+  for (let k = RP.pos; k < target; k++) {
+    const x = o[k * 3], y = o[k * 3 + 1], c = o[k * 3 + 2], q = c === 255 ? [255, 255, 255] : RP.rgb[c] || [255, 255, 255], i = (y * n + x) * 4;
+    d[i] = q[0]; d[i + 1] = q[1]; d[i + 2] = q[2]; d[i + 3] = 255;
+  }
+  RP.pos = target; g.putImageData(RP.img, 0, 0);
+  const total = o.length / 3;
+  $('replayPos').value = target; $('replayPct').textContent = Math.round(target / total * 100) + '%';
+}
+function replaySetPlaying(on) {
+  RP.playing = on; cancelAnimationFrame(RP.timer);
+  $('replayPlay').textContent = t(on ? 'replay.pause' : 'replay.play');
+  if (!on) return;
+  const total = RP.ops.length / 3;
+  if (RP.pos >= total) replayDrawTo(0);
+  let last = performance.now();
+  const step = now => {
+    if (!RP.playing || !$('replayD').open) return replaySetPlaying(false);
+    const per = total / 20000 * Number($('replaySpeed').value); // ops ต่อมิลลิวินาที
+    const next = Math.min(total, RP.pos + Math.max(1, Math.round((now - last) * per)));
+    last = now; replayDrawTo(next);
+    if (next >= total) return replaySetPlaying(false);
+    RP.timer = requestAnimationFrame(step);
+  };
+  RP.timer = requestAnimationFrame(step);
+}
+async function openReplay(day, number) {
+  try {
+    const r = await api(`/canvases/${encodeURIComponent(day)}/replay`);
+    const bin = atob(r.ops); RP.ops = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) RP.ops[i] = bin.charCodeAt(i);
+    RP.size = r.size; RP.rgb = r.palette.map(hex); RP.pos = 0;
+    const cvs = $('replayCv'); cvs.width = cvs.height = r.size;
+    RP.img = cvs.getContext('2d').createImageData(r.size, r.size); RP.img.data.fill(255);
+    $('replayT').textContent = t('replay.title', number);
+    $('replayNote').hidden = r.mode !== 'coarse';
+    $('replayPos').max = r.count; replayDrawTo(0);
+    $('replayD').showModal(); replaySetPlaying(true);
+  } catch (e) { toast(e.message, true); }
+}
+$('replayPlay').onclick = () => replaySetPlaying(!RP.playing);
+$('replayPos').oninput = e => { replaySetPlaying(false); replayDrawTo(+e.target.value); };
+$('replayD').addEventListener('close', () => replaySetPlaying(false));
+$('replayToday').onclick = () => canvas && openReplay(canvas.day, canvas.number);
 
 // ================= รายได้ =================
 const kindTx = k => t('k.' + k);

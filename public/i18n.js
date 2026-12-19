@@ -16,6 +16,10 @@ const D = {
   'autherr.google': ['Google ตอบกลับไม่ถูกต้อง ลองใหม่อีกครั้ง', "Google's response wasn't valid. Please try again."],
   'autherr.unverified': ['อีเมลของบัญชี Google นี้ยังไม่ได้ยืนยัน', "This Google account's email isn't verified."],
   'autherr.conflict': ['อีเมลนี้ผูกกับบัญชี Google อื่นไว้แล้ว', 'This email is already linked to a different Google account.'], 'auth.welcome': ['ยินดีต้อนรับ {n}', 'Welcome, {n}'],
+  'replay.btn': ['▶ เล่นย้อนการวาด', '▶ Replay the drawing'], 'replay.btnToday': ['▶ เล่นย้อนการวาดวันนี้', "▶ Replay today's drawing"],
+  'replay.play': ['▶ เล่น', '▶ Play'], 'replay.pause': ['❚❚ หยุด', '❚❚ Pause'], 'replay.speed': ['ความเร็ว', 'Speed'], 'replay.pos': ['ตำแหน่ง', 'Position'],
+  'replay.title': ['DAY {n} · เล่นย้อน', 'DAY {n} · Replay'],
+  'replay.coarse': ['คุณยังไม่ได้ซื้อภาพนี้ จึงเล่นย้อนแบบหยาบ ซื้อภาพแล้วจะดูแบบละเอียดได้', "You haven't bought this picture, so the replay is coarse. Buy it to see the detailed replay."],
   'close': ['ปิด', 'Close'], 'save': ['บันทึก', 'Save'], 'loading': ['กำลังโหลด…', 'Loading…'], 'err': ['เกิดข้อผิดพลาด', 'Something went wrong'],
   // หน้าวาด
   'paint.loading': ['กำลังโหลด…', 'Loading…'], 'paint.closesIn': ['แคนวาสปิดในอีก', 'Canvas closes in'],
