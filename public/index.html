@@ -93,6 +93,17 @@
         <button id="stampBtn" class="stamp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span data-i18n="stamp.btn">วางภาพลงแคนวาส</span></button>
         <input type="file" id="stampFile" accept=".png,.gif,.webp,.jpg,.jpeg,.aseprite,.ase,image/*" hidden>
         <p class="lbl" data-i18n="stamp.desc">PNG หรือ .aseprite</p>
+        <button id="codeBtn" class="stamp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13 6l-2 12"/></svg><span data-i18n="code.btn">วางโค้ดจาก Aseprite</span></button>
+        <details class="ase">
+          <summary data-i18n="ase.title">ใช้กับ Aseprite</summary>
+          <ol>
+            <li><a href="/daily-paint.lua" download data-i18n="ase.dl">ดาวน์โหลดสคริปต์ daily-paint.lua</a></li>
+            <li data-i18n="ase.s1">Aseprite › File › Scripts › Open Scripts Folder แล้ววางไฟล์ลงไป กด Rescan Scripts Folder</li>
+            <li data-i18n="ase.s2">File › Scripts › daily-paint ใส่เลข DAY (ว่าง = วันนี้) แล้วกด New canvas + palette</li>
+            <li data-i18n="ase.s3">วาดด้วย 8 สีของวันนั้น แล้วกด Export code (คัดลอกให้อัตโนมัติ)</li>
+            <li data-i18n="ase.s4">กลับมาที่นี่ กด “วางโค้ดจาก Aseprite” วางโค้ด แล้วกดบันทึก</li>
+          </ol>
+        </details>
       </div>
       <div id="painters"></div>
       <details class="ov">
@@ -166,6 +177,16 @@
     <label><span data-i18n="auth.pass">รหัสผ่าน</span><input id="aPass" type="password" required minlength="8" autocomplete="current-password"></label>
     <button id="aGo" class="big" data-i18n="auth.login">เข้าสู่ระบบ</button>
     <button type="button" id="aSwitch" class="link" data-i18n="auth.toReg">ยังไม่มีบัญชี? สมัครสมาชิก</button>
+    <button type="button" class="link" onclick="this.closest('dialog').close()" data-i18n="close">ปิด</button>
+  </form>
+</dialog>
+
+<dialog id="codeD">
+  <form method="dialog" id="codeF" class="stack-f">
+    <h3 data-i18n="code.title">วางโค้ดจาก Aseprite</h3>
+    <p class="lbl" data-i18n="code.desc">โค้ดขึ้นต้นด้วย DP1; จากปุ่ม Export code ในสคริปต์</p>
+    <textarea id="codeIn" rows="6" spellcheck="false" autocomplete="off" placeholder="DP1;2026-12-19;..."></textarea>
+    <button class="big" data-i18n="code.go">วางลงแคนวาส</button>
     <button type="button" class="link" onclick="this.closest('dialog').close()" data-i18n="close">ปิด</button>
   </form>
 </dialog>

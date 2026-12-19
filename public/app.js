@@ -514,6 +514,34 @@ $('ovOn').onchange = e => { if ($('ovImg').src) $('ovImg').style.display = e.tar
 $('ovReal').onchange = placeOverlay;
 $('mineOnly').onchange = e => { mineOnly = e.target.checked; draw(); };
 
+// ---- วางโค้ดจากสคริปต์ Aseprite: DP1;วันที่;x;y;w;h;ข้อมูล run-length ([จำนวน]ตัวอักษร: a-h = สี 0-7, . = ว่าง)
+function decodeDP(text) {
+  const m = String(text).trim().replace(/\s+/g, '').match(/^DP1;(\d{4}-\d{2}-\d{2});(\d+);(\d+);(\d+);(\d+);([0-9a-h.]+)$/);
+  if (!m) return null;
+  const [, date, x0, y0, w, h] = m.map((v, i) => (i >= 2 && i <= 5 ? +v : v));
+  if (w < 1 || h < 1 || x0 + w > W || y0 + h > W) return null;
+  const cells = [], re = /(\d*)([a-h.])/g; let r, k = 0;
+  while ((r = re.exec(m[6]))) {
+    const n = r[1] ? +r[1] : 1, ch = r[2];
+    if (n < 1 || k + n > w * h) return null;
+    if (ch !== '.') for (let j = 0; j < n; j++) cells.push([x0 + (k + j) % w, y0 + Math.floor((k + j) / w), ch.charCodeAt(0) - 97]);
+    k += n;
+  }
+  return k === w * h ? { date, cells } : null;
+}
+$('codeBtn').onclick = () => { if (canEdit()) { $('codeIn').value = ''; $('codeD').showModal(); setTimeout(() => $('codeIn').focus(), 50); } };
+$('codeF').onsubmit = e => {
+  e.preventDefault();
+  const d = decodeDP($('codeIn').value);
+  if (!d) { toast(t('code.bad'), true); return; }
+  if (d.date !== canvas.day) { toast(t('code.wrongDay', { a: d.date, b: canvas.day }), true); return; }
+  $('codeD').close();
+  begin();
+  for (const [x, y, c] of d.cells) paintAt(x, y, false, c);
+  const n = stroke.size; commit(); draw();
+  toast(t('code.placed', n.toLocaleString()));
+};
+
 // ---- วางภาพลงแคนวาส (เช่น ภาพที่วาดใน Aseprite): แปลงสีเป็นจานสีของวันนี้ แล้วคลิกวาง
 let stampData = null;
 function nearest(r, g, b) {

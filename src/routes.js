@@ -9,6 +9,8 @@ import { randomPalette } from './random.js';
 import { createPromptPayCharge, retrieveCharge, verifyWebhookSignature } from './omise.js';
 import { applyCharge } from './payments.js';
 import * as storage from './storage.js';
+import { renderLive } from './render.js';
+import { START_DAY } from './config.js';
 
 export const api = express.Router();
 const wrap = fn => (req, res, next) => fn(req, res, next).catch(next);
@@ -143,6 +145,33 @@ api.get('/canvases/:day/preview.png', wrap(async (req, res) => {
   const cv = (await q(`SELECT preview_key FROM canvases WHERE day=$1`, [req.params.day])).rows[0];
   if (!cv?.preview_key) return bad(res, 'ยังไม่มีภาพ', 404);
   res.type('png').set('Cache-Control', 'public, max-age=86400').send(await storage.get(cv.preview_key));
+}));
+
+// ---------- สคริปต์ Aseprite ----------
+// ข้อมูลของวันเป็นข้อความธรรมดา (สคริปต์ Lua อ่านง่าย): วันที่, เลข DAY, ธีม, สี 8 บรรทัด
+api.get('/aseprite/day', wrap(async (req, res) => {
+  let day = dayKey();
+  if (req.query.n !== undefined) {
+    const n = Number(req.query.n);
+    if (!Number.isInteger(n) || n < 1 || n > 100000) return bad(res, 'วันที่ไม่ถูกต้อง');
+    day = addDays(START_DAY, n - 1);
+  } else if (req.query.date !== undefined) {
+    if (!isDay(String(req.query.date))) return bad(res, 'วันที่ไม่ถูกต้อง');
+    day = String(req.query.date);
+  }
+  if (day > addDays(dayKey(), 1)) return bad(res, 'ยังไม่ถึงวันนั้น', 404);
+  await ensureCanvas(day);
+  const cv = (await q(`SELECT * FROM canvases WHERE day=$1`, [day])).rows[0];
+  res.type('text/plain; charset=utf-8').send([cv.day, dayNumber(cv.day), cv.theme_en ? `${cv.theme} / ${cv.theme_en}` : cv.theme, ...cv.palette].join('\n') + '\n');
+}));
+
+// ภาพแคนวาสปัจจุบัน 1:1 พื้นโปร่งใส
+api.get('/canvases/:day/live.png', wrap(async (req, res) => {
+  if (!isDay(req.params.day)) return bad(res, 'วันที่ไม่ถูกต้อง');
+  const cv = (await q(`SELECT palette FROM canvases WHERE day=$1`, [req.params.day])).rows[0];
+  if (!cv) return bad(res, 'ยังไม่มีภาพ', 404);
+  const px = (await q(`SELECT x,y,color FROM pixels WHERE day=$1`, [req.params.day])).rows;
+  res.type('png').set('Cache-Control', 'no-store').send(await renderLive(px, cv.palette));
 }));
 
 // ---------- ร้านค้า ----------

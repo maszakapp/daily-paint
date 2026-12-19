@@ -18,3 +18,16 @@ export async function renderCanvas(pixels, palette, size = 2048) {
     .png()
     .toBuffer();
 }
+
+// ภาพ 1:1 ขนาด 256x256 พื้นโปร่งใส (ใช้เป็นเลเยอร์อ้างอิงในสคริปต์ Aseprite)
+export function renderLive(pixels, palette) {
+  const raw = Buffer.alloc(W * W * 4, 0);
+  const rgb = palette.map(hex);
+  for (const p of pixels) {
+    const c = rgb[p.color];
+    if (!c) continue;
+    const i = (p.y * W + p.x) * 4;
+    raw[i] = c[0]; raw[i + 1] = c[1]; raw[i + 2] = c[2]; raw[i + 3] = 255;
+  }
+  return sharp(raw, { raw: { width: W, height: W, channels: 4 } }).png().toBuffer();
+}

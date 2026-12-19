@@ -181,3 +181,8 @@ dialog h3{font-size:22px}
 .stamp:hover:not(:disabled){background:var(--ink);color:var(--paper)}
 .stampbox .lbl{margin:0}
 @media(max-width:1060px){.rail{max-height:none}}
+
+.ase{font-size:14px}.ase summary{cursor:pointer;font-weight:600}
+.ase ol{margin:8px 0 0;padding-left:20px;display:grid;gap:6px;color:var(--mute)}
+.ase a{color:var(--ink);font-weight:600}
+textarea{width:100%;border:1px solid var(--hair);border-radius:12px;padding:10px 12px;background:var(--paper);font:13px/1.4 ui-monospace,Menlo,monospace;resize:vertical;word-break:break-all}
