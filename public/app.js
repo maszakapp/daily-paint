@@ -29,6 +29,7 @@ function setAuth(data) {
   else { token = null; me = null; localStorage.removeItem('token'); }
   document.body.className = me ? me.role : '';
   $('authBtn').textContent = me ? t('auth.logout') + ' (' + me.display_name + ')' : t('auth.login');
+  if (me) $('authBtn').removeAttribute('data-i18n'); else $('authBtn').dataset.i18n = 'auth.login';
   stats();
 }
 
