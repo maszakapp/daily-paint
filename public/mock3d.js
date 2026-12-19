@@ -167,6 +167,15 @@ const ceramic = () => new THREE.MeshPhysicalMaterial({ color: 0xfbfaf7, roughnes
 const cotton = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, metalness: 0 });
 const print = (tex, o = {}) => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...o });
 
+function clockTexture() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 14;
+  g.font = '600 40px system-ui, sans-serif'; g.fillText('Sunday 20 December', 256, 62);
+  g.font = '700 150px system-ui, sans-serif'; g.fillText('9:41', 256, 210);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 function roundRect(w, h, r) {
   const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
   s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
@@ -282,6 +291,12 @@ const builders = {
     screen.position.z = 0.067; g.add(screen);
     const island = new THREE.Mesh(new THREE.ShapeGeometry(roundRect(0.26, 0.075, 0.037), 8), new THREE.MeshBasicMaterial({ color: 0x0b0b0c }));
     island.position.set(0, sh / 2 - 0.09, 0.069); g.add(island);
+    // นาฬิกาหน้าจอล็อก (วันที่และเวลา) วาดเป็นภาพเมื่อมีหน้าเว็บ
+    const clock = clockTexture();
+    if (clock) {
+      const cm = new THREE.Mesh(new THREE.PlaneGeometry(sw * 0.86, sw * 0.43), new THREE.MeshBasicMaterial({ map: clock, transparent: true }));
+      cm.position.set(0, sh / 2 - 0.36, 0.068); g.add(cm);
+    }
     // กล้องด้านหลัง
     const camBox = new THREE.Mesh(new THREE.ExtrudeGeometry(roundRect(0.36, 0.36, 0.08), { depth: 0.03, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2 }),
       new THREE.MeshPhysicalMaterial({ color: 0x34353b, metalness: 0.6, roughness: 0.25 }));
