@@ -12,8 +12,8 @@ const WHSEC = 'whsec_test_secret';
 test('Stripe Checkout', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, async t => {
   Object.assign(process.env, {
     DATABASE_URL: DB, JWT_SECRET: 'stripe-test-secret', MIN_PAYOUT_SATANG: '100', DAILY_PIXEL_LIMIT: '100',
-    PUBLIC_URL: 'https://paint.example', OMISE_SECRET_KEY: 'skey_test_fake', OMISE_PUBLIC_KEY: 'pkey_test_fake',
-    STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_PUBLISHABLE_KEY: 'pk_test_fake', STRIPE_WEBHOOK_SECRET: WHSEC,
+    PUBLIC_URL: 'https://paint.example', OMISE_SECRET_KEY: 'skey_live_fake', OMISE_PUBLIC_KEY: 'pkey_live_fake',
+    STRIPE_SECRET_KEY: 'sk_live_fake', STRIPE_PUBLISHABLE_KEY: 'pk_live_fake', STRIPE_WEBHOOK_SECRET: WHSEC,
     PAYPAL_CLIENT_ID: '', PAYPAL_CLIENT_SECRET: '',
   });
   process.env.STORAGE_DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'paint-stripe-'));
@@ -27,7 +27,7 @@ test('Stripe Checkout', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, as
   globalThis.fetch = async (url, opts = {}) => {
     const u = new URL(String(url));
     if (u.origin === 'https://api.stripe.com') {
-      if ((opts.headers || {}).Authorization !== 'Bearer sk_test_fake') return json({ error: { code: 'auth' } }, 401);
+      if ((opts.headers || {}).Authorization !== 'Bearer sk_live_fake') return json({ error: { code: 'auth' } }, 401);
       if (opts.method === 'POST' && u.pathname === '/v1/checkout/sessions') {
         const f = new URLSearchParams(opts.body);
         const id = 'cs_test_' + crypto.randomBytes(4).toString('hex');
@@ -91,7 +91,7 @@ test('Stripe Checkout', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, as
       const save = { ...config };
       config.cardProvider = 'omise';
       c = (await call('/api/payments/config')).data;
-      assert.deepEqual([c.card_gateway, c.omise_public_key], ['omise', 'pkey_test_fake']);
+      assert.deepEqual([c.card_gateway, c.omise_public_key], ['omise', 'pkey_live_fake']);
       Object.assign(config, { omiseSecretKey: '', omisePublicKey: '' });
       c = (await call('/api/payments/config')).data;
       assert.deepEqual([c.card_gateway, c.promptpay_gateway], ['stripe', 'stripe']); // เหลือ Stripe ตัวเดียว

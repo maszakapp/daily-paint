@@ -98,6 +98,7 @@ const D = {
   'pay.choose': ['เลือกวิธีจ่าย', 'Choose how to pay'], 'pay.mPP': ['PromptPay', 'PromptPay'], 'pay.mPPd': ['สแกน QR ด้วยแอปธนาคาร', 'Scan a QR code with your banking app'],
   'pay.mCard': ['บัตรเครดิต / เดบิต', 'Credit / debit card'], 'pay.mCardd': ['Visa, Mastercard, JCB ผ่าน Omise', 'Visa, Mastercard, JCB via Omise'],
   'pay.mCarddS': ['บัตร, Apple Pay, Google Pay ผ่าน Stripe', 'Card, Apple Pay, Google Pay via Stripe'], 'pay.mPPdS': ['สแกน QR ด้วยแอปธนาคาร ผ่าน Stripe', 'Scan a QR code with your banking app, via Stripe'],
+  'pay.test': ['โหมดทดสอบ (ผู้ดูแลเห็นคนเดียว)', 'Test mode (only admins see this)'],
   'pay.mPayPald': ['จ่ายด้วยบัญชี PayPal หรือบัตรผ่าน PayPal', 'Pay with your PayPal account or a card through PayPal'],
   'pay.card': ['กำลังตัดบัตร', 'Charging your card'], 'pay.cardGo': ['จ่ายเงิน', 'Pay'], 'pay.check': ['กำลังตรวจสอบการชำระเงิน', 'Checking your payment'],
   'pay.cardFail': ['เปิดฟอร์มบัตรไม่สำเร็จ ลองใหม่อีกครั้ง', "Couldn't open the card form. Please try again."], 'pay.none': ['ตอนนี้ยังไม่เปิดรับชำระเงิน', 'Payments are not open yet.'],

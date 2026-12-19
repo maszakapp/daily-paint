@@ -11,9 +11,9 @@ const DB = process.env.TEST_DATABASE_URL;
 test('จ่ายด้วยบัตรและ PayPal', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, async t => {
   Object.assign(process.env, {
     DATABASE_URL: DB, JWT_SECRET: 'pay-test-secret', MIN_PAYOUT_SATANG: '100', DAILY_PIXEL_LIMIT: '100',
-    PUBLIC_URL: 'https://paint.example', OMISE_SECRET_KEY: 'skey_test_fake', OMISE_PUBLIC_KEY: 'pkey_test_fake',
+    PUBLIC_URL: 'https://paint.example', OMISE_SECRET_KEY: 'skey_live_fake', OMISE_PUBLIC_KEY: 'pkey_live_fake',
     OMISE_WEBHOOK_SECRET: Buffer.from('x').toString('base64'),
-    PAYPAL_CLIENT_ID: 'pp-client', PAYPAL_CLIENT_SECRET: 'pp-secret', PAYPAL_MODE: 'sandbox', PAYPAL_WEBHOOK_ID: 'WH-TEST',
+    PAYPAL_CLIENT_ID: 'pp-client', PAYPAL_CLIENT_SECRET: 'pp-secret', PAYPAL_MODE: 'live', PAYPAL_WEBHOOK_ID: 'WH-TEST',
   });
   process.env.STORAGE_DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'paint-pay-'));
 
@@ -45,7 +45,7 @@ test('จ่ายด้วยบัตรและ PayPal', { skip: !DB && 'ไ
       if (m && charges.has(m[1])) return json(charges.get(m[1]));
       return json({ object: 'error', message: 'not found' }, 404);
     }
-    if (u.origin === 'https://api-m.sandbox.paypal.com') {
+    if (u.origin === 'https://api-m.paypal.com') {
       if (u.pathname === '/v1/oauth2/token') return json({ access_token: 'A21-test', expires_in: 3600 });
       const auth = (opts.headers || {}).Authorization;
       if (auth !== 'Bearer A21-test') return json({ name: 'AUTHENTICATION_FAILURE' }, 401);
@@ -54,7 +54,7 @@ test('จ่ายด้วยบัตรและ PayPal', { skip: !DB && 'ไ
         const b = JSON.parse(opts.body);
         const id = 'PPO' + crypto.randomBytes(4).toString('hex').toUpperCase();
         const o = { id, status: 'CREATED', purchase_units: [{ custom_id: b.purchase_units[0].custom_id, amount: b.purchase_units[0].amount, payments: {} }],
-          links: [{ rel: 'payer-action', href: `https://www.sandbox.paypal.com/checkoutnow?token=${id}` }] };
+          links: [{ rel: 'payer-action', href: `https://www.paypal.com/checkoutnow?token=${id}` }] };
         ppOrders.set(id, o);
         return json(o, 201);
       }
@@ -109,7 +109,7 @@ test('จ่ายด้วยบัตรและ PayPal', { skip: !DB && 'ไ
 
     await t.test('บอกหน้าเว็บว่าเปิดช่องทางไหนบ้าง และปิดเมื่อไม่ได้ตั้งค่า', async () => {
       const c = (await call('/api/payments/config')).data;
-      assert.deepEqual([c.promptpay, c.card, c.paypal, c.omise_public_key], [true, true, true, 'pkey_test_fake']);
+      assert.deepEqual([c.promptpay, c.card, c.paypal, c.omise_public_key], [true, true, true, 'pkey_live_fake']);
       const save = { ...config };
       Object.assign(config, { omisePublicKey: '', paypalClientId: '' });
       const off = (await call('/api/payments/config')).data;
@@ -161,7 +161,7 @@ test('จ่ายด้วยบัตรและ PayPal', { skip: !DB && 'ไ
     await t.test('PayPal: สร้างออเดอร์ → ผู้ซื้อยืนยัน → กลับมาแล้ว capture ครั้งเดียว', async () => {
       const r = await call(`/api/canvases/${day}/buy`, { method: 'POST', token: buyer.token, body: { method: 'paypal' } });
       assert.equal(r.status, 200);
-      assert.match(r.data.approve_url, /^https:\/\/www\.sandbox\.paypal\.com\//);
+      assert.match(r.data.approve_url, /^https:\/\/www\.paypal\.com\//);
       ppOrderOurs = r.data.order_id;
       ppId = (await pool.query(`SELECT paypal_order_id FROM orders WHERE id=$1`, [ppOrderOurs])).rows[0].paypal_order_id;
       assert.equal(ppOrders.get(ppId).purchase_units[0].amount.value, (price / 100).toFixed(2));
