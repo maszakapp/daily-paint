@@ -43,16 +43,41 @@ export function renderLive(pixels, palette) {
 }
 
 // ลายน้ำสำหรับภาพตัวอย่าง: ภาพตัวอย่างขยายจาก 256 แบบคมชัด ถ้าไม่มีลายน้ำจะได้ภาพเดียวกับไฟล์ที่ขาย
-// ทำแถบตัวหนังสือทึบพาดเฉียงทั้งภาพ บังพิกเซลบางส่วนจริง (ลบออกแล้วได้ภาพเต็มคืนไม่ได้)
-function watermarkSvg(size) {
-  const step = Math.round(size / 4), fs = Math.round(size / 16), rows = [];
-  for (let k = -4; k <= 8; k++) {
-    const y = k * step;
-    // เส้นเฉียงวาดได้เสมอ แม้เครื่องเซิร์ฟเวอร์ไม่มีฟอนต์
-    rows.push(`<rect x="${-size}" y="${y + Math.round(step / 2)}" width="${size * 3}" height="${Math.max(2, Math.round(fs / 4))}" fill="#ffffff" fill-opacity="0.6"/>`);
-    rows.push(`<text x="${-size}" y="${y}" font-size="${fs}" font-family="sans-serif" font-weight="700" fill="#ffffff" fill-opacity="0.82" stroke="#000000" stroke-opacity="0.55" stroke-width="${Math.max(1, Math.round(fs / 14))}">${'DAILY PAINT · PREVIEW · '.repeat(8)}</text>`);
+// ตัวอักษรวาดเป็นพิกเซลเอง (เครื่องเซิร์ฟเวอร์ไม่มีฟอนต์ ข้อความ SVG จึงกลายเป็นกล่องสี่เหลี่ยม)
+// ทำเป็นแถวข้อความ "DAILY PAINT" พาดเฉียงห่างๆ สีขาวโปร่ง มีเงาบาง ไม่มีแถบทึบแล้ว
+const GLYPHS = {
+  D: ['11110', '10001', '10001', '10001', '10001', '10001', '11110'],
+  A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
+  I: ['11111', '00100', '00100', '00100', '00100', '00100', '11111'],
+  L: ['10000', '10000', '10000', '10000', '10000', '10000', '11111'],
+  Y: ['10001', '10001', '01010', '00100', '00100', '00100', '00100'],
+  P: ['11110', '10001', '10001', '11110', '10000', '10000', '10000'],
+  N: ['10001', '11001', '10101', '10011', '10001', '10001', '10001'],
+  T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'],
+  '·': ['00000', '00000', '00000', '00100', '00000', '00000', '00000'],
+  ' ': ['00000', '00000', '00000', '00000', '00000', '00000', '00000'],
+};
+export const WM_TEXT = 'DAILY PAINT · ';
+// path ของข้อความหนึ่งชุด หน่วยละ 1 (ตัวละ 5x7 เว้น 1)
+function textPath(text) {
+  let d = '';
+  [...text].forEach((ch, n) => (GLYPHS[ch] || GLYPHS[' ']).forEach((row, y) => {
+    for (let x = 0; x < 5; x++) if (row[x] === '1') d += `M${n * 6 + x} ${y}h1v1h-1z`;
+  }));
+  return d;
+}
+export function watermarkSvg(size) {
+  const u = size / 128, cols = WM_TEXT.length * 6, step = Math.round(size / 3), rows = [];
+  for (let k = -2; k <= 4; k++) for (let j = -2; j <= 2; j++) {
+    const x = j * cols * u + (k % 2 ? cols * u / 2 : 0);
+    rows.push(`<use xlink:href="#w" x="${x / u}" y="${(k * step) / u}"/>`);
   }
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><g transform="rotate(-30 ${size / 2} ${size / 2})">${rows.join('')}</g></svg>`);
+  const uses = rows.join('');
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${size}" height="${size}">` +
+    `<defs><path id="w" d="${textPath(WM_TEXT)}"/></defs>` +
+    `<g transform="rotate(-30 ${size / 2} ${size / 2}) scale(${u})">` +
+    `<g transform="translate(0.5 0.5)" fill="#000000" fill-opacity="0.22">${uses}</g>` +
+    `<g fill="#ffffff" fill-opacity="0.5">${uses}</g></g></svg>`);
 }
 
 // ภาพเล็กไม่มีลายน้ำ สำหรับวางในภาพจำลองสินค้าเท่านั้น: ย่อจาก 256 เหลือ 128 แบบเฉลี่ยสี
