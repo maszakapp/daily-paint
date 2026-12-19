@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import sharp from 'sharp';
-import { bgIndex, renderCanvas, renderPreview } from '../src/render.js';
+import { bgIndex, renderCanvas, renderPreview, watermarkSvg } from '../src/render.js';
 import { generatePalette } from '../src/random.js';
 
 const PAL = ['#1b2a4a', '#2a9d8f', '#e9c46a', '#fdf0d5', '#f4a261', '#e76f51', '#264653', '#8ab17d'];
@@ -36,4 +36,15 @@ test('หน้าเว็บใช้สูตรเดียวกับเ�
   for (let k = 0; k < 50; k++) { const p = generatePalette(); assert.equal(clientBg(p), bgIndex(p)); }
   assert.equal(clientBg(PAL), 3);
   assert.doesNotMatch(src, /\[255, 255, 255\]/); // ไม่มีพื้นขาวตายตัวในหน้าวาดและตัวเล่นย้อน
+});
+
+test('ลายน้ำวาดเป็นพิกเซลเอง ไม่พึ่งฟอนต์ และยังทับภาพพอให้ต่างจากไฟล์ที่ขาย', async () => {
+  const svg = watermarkSvg(512).toString();
+  assert.doesNotMatch(svg, /<text/); // เครื่องเซิร์ฟเวอร์ไม่มีฟอนต์ ข้อความจะกลายเป็นกล่อง
+  const plain = await sharp(await renderCanvas([], PAL, 512)).removeAlpha().raw().toBuffer();
+  const prev = await sharp(await renderPreview([], PAL, 512)).removeAlpha().raw().toBuffer();
+  let diff = 0;
+  for (let i = 0; i < plain.length; i += 3) if (plain[i] !== prev[i] || plain[i + 1] !== prev[i + 1] || plain[i + 2] !== prev[i + 2]) diff++;
+  const share = diff / (512 * 512);
+  assert.ok(share > 0.05 && share < 0.4, `ลายน้ำทับ ${(share * 100).toFixed(1)}% ของภาพ`);
 });

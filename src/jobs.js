@@ -13,8 +13,8 @@ import { stripeEnabled, syncStripeOrder } from './stripe.js';
 import * as storage from './storage.js';
 import { seedReplayBaselines, compactDayHistory } from './replay.js';
 
-// ชื่อไฟล์ภาพตัวอย่างแบบมีลายน้ำ (ไฟล์ preview.png แบบเก่าไม่มีลายน้ำ จะถูกสร้างใหม่)
-export const previewKey = day => `canvases/${day}/preview-wm.png`;
+// ชื่อไฟล์ภาพตัวอย่างแบบมีลายน้ำ (ไฟล์ชื่ออื่นคือแบบเก่า จะถูกสร้างใหม่ด้วยลายน้ำปัจจุบัน)
+export const previewKey = day => `canvases/${day}/preview-wm2.png`;
 
 // สร้างแคนวาสของวันนั้นถ้ายังไม่มี: สุ่มธีม (ไม่ซ้ำ 14 วันล่าสุด) และสุ่มจานสี
 // สร้างล่วงหน้า 1 วัน ผู้ดูแลจึงเห็นและแก้ธีม/จานสีของพรุ่งนี้ได้
