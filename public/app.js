@@ -890,7 +890,10 @@ function drawMock(g, kind, bmp, W, H) {
     g.fillStyle = '#1b1b1d'; rrect(g, 72, 14, 96, 212, 18); g.fill();
     g.save(); rrect(g, 78, 20, 84, 200, 13); g.clip(); art(g, bmp, 78, 20, 84, 200, true); g.restore();
     g.fillStyle = '#1b1b1d'; rrect(g, 106, 26, 28, 8, 4); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.9)'; g.font = '600 18px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('9:41', 120, 62);
+    // นาฬิกาหน้าจอล็อก: วันที่ตัวเล็ก และเวลาตัวใหญ่ มีเงาให้อ่านง่ายบนภาพ
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 5;
+    g.font = '600 6px system-ui, sans-serif'; g.fillText('Sunday 20 December', 120, 46);
+    g.font = '700 26px system-ui, sans-serif'; g.fillText('9:41', 120, 72); g.shadowBlur = 0;
   } else if (kind === 'tote') {
     g.strokeStyle = '#cdbf9f'; g.lineWidth = 8; g.beginPath(); g.arc(98, 74, 22, Math.PI, 0); g.stroke(); g.beginPath(); g.arc(142, 74, 22, Math.PI, 0); g.stroke();
     g.fillStyle = '#e9dfc7'; g.fillRect(52, 72, 136, 150);
