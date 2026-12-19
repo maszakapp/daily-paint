@@ -23,7 +23,7 @@ export function createApp() {
     }
     next();
   });
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '3mb' }));
   app.use('/api', api);
 
   // สคริปต์ Aseprite (ใส่ที่อยู่เซิร์ฟเวอร์ให้อัตโนมัติ)

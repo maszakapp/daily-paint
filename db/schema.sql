@@ -113,3 +113,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+-- รูปโปรไฟล์ (เก็บในฐานข้อมูล ขนาดเล็ก 128x128 เพื่อไม่หายตอน deploy ใหม่)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar BYTEA;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_ver INTEGER NOT NULL DEFAULT 0;

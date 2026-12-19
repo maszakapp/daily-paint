@@ -4,6 +4,21 @@ const $ = id => document.getElementById(id);
 const W = 256;
 const t = (k, v) => I18N.t(k, v);
 const L = () => I18N.locale();
+// ---- รูปโปรไฟล์: รูปที่อัปโหลด หรือรูปพิกเซลอัตโนมัติจากรหัสผู้ใช้ ----
+const avCache = new Map();
+function identicon(id) {
+  if (avCache.has(id)) return avCache.get(id);
+  let h = 2166136261 >>> 0;
+  for (const ch of 'dp' + id) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  const rnd = () => { h ^= h << 13; h >>>= 0; h ^= h >> 17; h ^= h << 5; h >>>= 0; return h / 4294967296; };
+  const hue = Math.floor(rnd() * 360), c = document.createElement('canvas'); c.width = c.height = 7;
+  const x = c.getContext('2d');
+  x.fillStyle = `hsl(${hue} 70% 92%)`; x.fillRect(0, 0, 7, 7);
+  x.fillStyle = `hsl(${hue} 65% 42%)`;
+  for (let yy = 0; yy < 5; yy++) for (let xx = 0; xx < 3; xx++) if (rnd() < 0.5) { x.fillRect(1 + xx, 1 + yy, 1, 1); x.fillRect(5 - xx, 1 + yy, 1, 1); }
+  const url = c.toDataURL(); avCache.set(id, url); return url;
+}
+const avatarURL = (id, ver) => (ver ? `/api/avatars/${encodeURIComponent(id)}.png?v=${encodeURIComponent(ver)}` : identicon(id));
 const themeOf = c => (I18N.lang === 'en' && c.theme_en) ? c.theme_en : c.theme;
 const baht = s => '฿' + (s / 100).toLocaleString(I18N.locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -28,21 +43,25 @@ function setAuth(data) {
   if (data) { token = data.token || token; me = data.user; localStorage.setItem('token', token); }
   else { token = null; me = null; localStorage.removeItem('token'); }
   document.body.className = me ? me.role : '';
-  $('authBtn').textContent = me ? t('auth.logout') + ' (' + me.display_name + ')' : t('auth.login');
-  if (me) $('authBtn').removeAttribute('data-i18n'); else $('authBtn').dataset.i18n = 'auth.login';
+  $('authBtn').textContent = me ? t('auth.logout') : t('auth.login');
+  $('authBtn').dataset.i18n = me ? 'auth.logout' : 'auth.login';
+  $('meChip').hidden = !me;
+  if (me) { $('meAv').src = avatarURL(me.id, me.avatar_ver); $('meName').textContent = me.display_name; }
   stats();
 }
 
 // ---------- เข้าสู่ระบบ ----------
 let regMode = false;
-$('authBtn').onclick = () => { if (me) { setAuth(null); toast(t('auth.loggedOut')); route(); } else $('authD').showModal(); };
-$('aSwitch').onclick = () => {
-  regMode = !regMode; $('authF').classList.toggle('register', regMode);
+function setRegMode(on) {
+  regMode = on; $('authF').classList.toggle('register', regMode);
   for (const id of ['authT', 'aGo']) $(id).dataset.i18n = regMode ? 'auth.register' : 'auth.login';
   $('aSwitch').dataset.i18n = regMode ? 'auth.toLogin' : 'auth.toReg';
   I18N.apply($('authD'));
   $('aPass').autocomplete = regMode ? 'new-password' : 'current-password';
-};
+}
+// เปิดหน้าต่างทุกครั้งให้เริ่มที่ "เข้าสู่ระบบ"
+$('authBtn').onclick = () => { if (me) { setAuth(null); toast(t('auth.loggedOut')); route(); } else { setRegMode(false); $('authD').showModal(); } };
+$('aSwitch').onclick = () => setRegMode(!regMode);
 $('authF').onsubmit = async e => {
   e.preventDefault();
   try {
@@ -50,10 +69,10 @@ $('authF').onsubmit = async e => {
     setAuth(d); $('authD').close(); $('aPass').value = ''; toast(t('auth.welcome', d.user.display_name)); route();
   } catch (er) { toast(er.message, true); }
 };
-const needLogin = () => { if (!me) { $('authD').showModal(); return true; } return false; };
+const needLogin = () => { if (!me) { setRegMode(false); $('authD').showModal(); return true; } return false; };
 
 // ---------- เส้นทางหน้า ----------
-const views = { paint: showPaint, shop: showShop, library: showLibrary, earnings: showEarnings, admin: showAdmin };
+const views = { paint: showPaint, shop: showShop, library: showLibrary, earnings: showEarnings, admin: showAdmin, settings: showSettings };
 function route() {
   const r = (location.hash.slice(1) || 'paint');
   const name = views[r] ? r : 'paint';
@@ -139,7 +158,7 @@ function renderPainters() {
   const col = k => `var(--p${[2, 4, 6, 3, 5, 1, 7, 0][k % 8]})`;
   $('painters').innerHTML = rows.length
     ? `<span class="lbl">${esc(t('paint.painters'))}</span><div class="stack">${rows.map(([, n], k) => `<span style="flex:${n};background:${col(k)}"></span>`).join('')}</div>`
-      + rows.map(([id, n], k) => `<div class="row"><span class="dot" style="background:${col(k)}"></span><span class="n">${esc(nm(id))}</span><span class="lbl">${n.toLocaleString()} · ${(n / tot * 100).toFixed(1)}%</span></div>`).join('')
+      + rows.map(([id, n], k) => `<div class="row"><img class="av" alt="" style="--c:${col(k)}" src="${esc(avatarURL(id, canvas.avatars?.[id] ?? (id === me?.id ? me.avatar_ver : 0)))}"><span class="n">${esc(nm(id))}</span><span class="lbl">${n.toLocaleString()} · ${(n / tot * 100).toFixed(1)}%</span></div>`).join('')
     : `<span class="lbl">${esc(t('paint.nobody'))}</span>`;
 }
 function renderPal() {
@@ -630,15 +649,16 @@ async function showShop() {
       const onSale = c.status === 'on_sale';
       const feat = onSale && !featured; if (feat) featured = true;
       const who = (c.contributors || []).map(x => esc(x.display_name)).join(', ');
+      const avs = (c.contributors || []).map(x => `<img class="av" alt="" src="${esc(avatarURL(x.id, x.avatar_ver))}">`).join('');
       if (feat) return `<div class="card feature"><img src="${esc(c.preview_url || '')}" alt="DAY ${c.number}">
         <div><span class="tag">DAY ${c.number} · ${esc(t('shop.onSale'))}</span><h4>${esc(themeOf(c))}</h4>
         <div class="meta mute" style="margin:0 0 6px"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
-        <div class="mute" style="margin:0 0 18px">${t('shop.by')} ${who || '–'}</div>
+        <div class="who mute" style="margin:0 0 18px">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
         <button class="big" data-buy="${esc(c.day)}">${t('shop.buy', baht(c.price_satang))}</button><div class="mute" style="margin-top:10px" data-end="${esc(c.sale_ends_at)}"></div></div></div>`;
       return `<div class="card"><img src="${esc(c.preview_url || '')}" alt="DAY ${c.number}" loading="lazy">
         <h4>DAY ${c.number} · ${esc(themeOf(c))}</h4>
         <div class="meta mute"><span>${t('shop.px', c.pixel_count.toLocaleString())}</span><span>${t('shop.sold', c.sold)}</span></div>
-        <div class="mute" style="margin-bottom:8px">${t('shop.by')} ${who || '–'}</div>
+        <div class="who mute">${avs}<span>${t('shop.by')} ${who || '–'}</span></div>
         ${onSale ? `<button class="big" data-buy="${esc(c.day)}">${t('shop.buy', baht(c.price_satang))}</button><div class="mute" data-end="${esc(c.sale_ends_at)}"></div>` : '<div class="mute">' + t('shop.closed') + '</div>'}</div>`;
     }).join('');
   } catch (e) { L.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
@@ -714,7 +734,7 @@ async function showAdmin() {
   try {
     const [s, users, pays, today] = await Promise.all([api('/admin/summary'), api('/admin/users'), api('/admin/payouts'), api('/canvas/today')]);
     $('sum').innerHTML = `<div><b>${s.sold}</b><span class="mute">${t('adm.sold')}</span></div><div><b>${baht(s.gross)}</b><span class="mute">${t('adm.gross')}</span></div><div><b>${baht(s.net)}</b><span class="mute">${t('adm.net')}</span></div><div><b>${baht(s.platform)}</b><span class="mute">${t('adm.platform')}</span></div>`;
-    $('users').innerHTML = users.map(u => `<li><span>${esc(u.display_name)}<br><span class="mute">${esc(u.email)}</span></span><select data-u="${u.id}">${Object.entries(roleTx()).map(([k, v]) => `<option value="${k}" ${k === u.role ? 'selected' : ''}>${v}</option>`).join('')}</select></li>`).join('');
+    $('users').innerHTML = users.map(u => `<li><span class="u"><img class="av" alt="" src="${esc(avatarURL(u.id, u.avatar_ver))}"><span>${esc(u.display_name)}<br><span class="mute">${esc(u.email)}</span></span></span><select data-u="${u.id}">${Object.entries(roleTx()).map(([k, v]) => `<option value="${k}" ${k === u.role ? 'selected' : ''}>${v}</option>`).join('')}</select></li>`).join('');
     $('pays').innerHTML = pays.length ? pays.map(p => `<li><span>${esc(p.display_name)} · PromptPay ${esc(p.promptpay_id)}<br><span class="mute">${new Date(p.created_at).toLocaleString(L())} · ${stTx(p.status)}</span></span><b>${baht(p.amount_satang)}</b>${p.status === 'requested' ? `<span><button data-p="${p.id}" data-a="paid">${t('adm.paidBtn')}</button> <button data-p="${p.id}" data-a="rejected">${t('adm.reject')}</button></span>` : ''}</li>`).join('') : '<li class="mute">' + t('adm.noReq') + '</li>';
     const tm = new Date(Date.parse(today.day) + 864e5).toISOString().slice(0, 10);
     $('thDay').innerHTML = `<option value="${today.day}">${t('adm.today', today.day)}</option><option value="${tm}">${t('adm.tomorrow', tm)}</option>`;
@@ -733,8 +753,31 @@ $('thF').onsubmit = async e => { e.preventDefault(); try { await api('/admin/can
 
 // สลับภาษา
 document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => I18N.set(b.dataset.lang));
-addEventListener('langchange', () => { $('authBtn').textContent = me ? t('auth.logout') + ' (' + me.display_name + ')' : t('auth.login'); if (canvas) { $('themeH').textContent = themeOf(canvas); renderPal(); } route(); });
+addEventListener('langchange', () => { if (canvas) { $('themeH').textContent = themeOf(canvas); renderPal(); } route(); });
 I18N.apply();
+
+// ================= ตั้งค่า =================
+function showSettings() {
+  if (!me) { needLogin(); return; }
+  $('setAv').src = avatarURL(me.id, me.avatar_ver);
+  $('nameIn').value = me.display_name; $('setEmail').textContent = me.email;
+}
+function applyMe(u) { me = u; setAuth({ user: u }); showSettings(); }
+$('nameF').onsubmit = async e => { e.preventDefault(); try { applyMe((await api('/me', { method: 'PATCH', body: { display_name: $('nameIn').value } })).user); toast(t('set.saved')); } catch (er) { toast(er.message, true); } };
+$('avUp').onclick = () => $('avFile').click();
+$('avFile').onchange = e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (f.size > 1.5 * 1024 * 1024) { toast(t('set.avBig'), true); return; }
+  const r = new FileReader();
+  r.onload = async () => { try { applyMe((await api('/me/avatar', { method: 'POST', body: { image: r.result } })).user); toast(t('set.avOk')); } catch (er) { toast(er.message, true); } };
+  r.readAsDataURL(f);
+};
+$('avDel').onclick = async () => { try { applyMe((await api('/me/avatar', { method: 'DELETE' })).user); toast(t('set.avOk')); } catch (er) { toast(er.message, true); } };
+$('pwF').onsubmit = async e => {
+  e.preventDefault();
+  try { await api('/me/password', { method: 'POST', body: { current: $('pwCur').value, next: $('pwNew').value } }); $('pwCur').value = $('pwNew').value = ''; toast(t('set.pwOk')); }
+  catch (er) { toast(er.message, true); }
+};
 
 // ปุ่มปิดหน้าต่าง (แทน onclick ในหน้าเว็บ เพื่อให้ผ่านนโยบายความปลอดภัย CSP)
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));

@@ -41,6 +41,13 @@ const D = {
   'ase.s2': ['File › Scripts › daily-paint ใส่เลข DAY (ว่าง = วันนี้) แล้วกด New canvas + palette', 'File › Scripts › daily-paint, enter the DAY (blank = today), press New canvas + palette'],
   'ase.s3': ['วาดด้วย 8 สีของวันนั้น แล้วกด Export code (คัดลอกให้อัตโนมัติ)', "Draw with that day's 8 colors, then press Export code (it's copied for you)"],
   'ase.s4': ['กลับมาที่นี่ กด “วางโค้ดจาก Aseprite” วางโค้ด แล้วกดบันทึก', 'Come back, press “Paste code from Aseprite”, paste, then Save'],
+  'nav.settings': ['ตั้งค่า', 'Settings'], 'set.title': ['ตั้งค่า', 'Settings'], 'set.profile': ['โปรไฟล์', 'Profile'],
+  'set.upload': ['อัปโหลดรูปโปรไฟล์', 'Upload profile picture'], 'set.remove': ['ใช้รูปพิกเซลอัตโนมัติแทน', 'Use the automatic pixel avatar'],
+  'set.avHint': ['PNG / JPG / GIF ไม่เกิน 1.5 MB ระบบจะย่อเป็น 128×128', 'PNG / JPG / GIF up to 1.5 MB, resized to 128×128'],
+  'set.name': ['ชื่อที่แสดง', 'Display name'], 'set.password': ['เปลี่ยนรหัสผ่าน', 'Change password'],
+  'set.pwCur': ['รหัสผ่านปัจจุบัน', 'Current password'], 'set.pwNew': ['รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)', 'New password (at least 8 characters)'],
+  'set.pwGo': ['เปลี่ยนรหัสผ่าน', 'Change password'], 'set.saved': ['บันทึกแล้ว', 'Saved'], 'set.pwOk': ['เปลี่ยนรหัสผ่านแล้ว', 'Password changed'],
+  'set.avOk': ['อัปเดตรูปโปรไฟล์แล้ว', 'Profile picture updated'], 'set.avBig': ['รูปใหญ่เกินไป (สูงสุด 1.5 MB)', 'Image too large (max 1.5 MB)'],
   'ov.title': ['ภาพอ้างอิง (Overlay)', 'Reference image (Overlay)'],
   'ov.desc': ['วางภาพไว้บนแคนวาสเพื่อวาดตาม เห็นแค่คุณคนเดียว ไม่ถูกบันทึก', 'Lay an image over the canvas to trace. Only you see it; it is never saved.'],
   'ov.opacity': ['ความจาง', 'Opacity'], 'ov.show': ['แสดงภาพอ้างอิง', 'Show reference image'], 'ov.mine': ['แสดงเฉพาะพิกเซลของฉัน', 'Show only my pixels'],
@@ -105,7 +112,7 @@ const ERR = {
   'ส่งพิกเซลมากเกินไปในครั้งเดียว': 'Too many pixels in one save', 'อีเมลนี้มีบัญชีแล้ว': 'This email already has an account',
   'อีเมลหรือรหัสผ่านไม่ถูกต้อง': 'Wrong email or password', 'อีเมลไม่ถูกต้อง': 'Invalid email', 'แก้ได้เฉพาะแคนวาสที่ยังไม่ปิด': 'Only open canvases can be changed', 'เปลี่ยนจานสีได้เฉพาะแคนวาสที่ยังไม่มีใครวาด': 'The palette can only change before anyone paints',
   'แคนวาสวันนี้ปิดแล้ว': "Today's canvas is closed", 'โทเคนไม่ถูกต้องหรือหมดอายุ': 'Your session expired. Please log in again.', 'ไม่พบคำสั่งซื้อ': 'Order not found',
-  'ไม่พบบัญชีนี้แล้ว': 'Account not found', 'ไม่พบผู้ใช้': 'User not found', 'ไม่พบไฟล์': 'File not found', 'ไม่มีสิทธิ์ทำรายการนี้': "You don't have permission for this",
+  'ไม่พบบัญชีนี้แล้ว': 'Account not found', 'ไม่พบผู้ใช้': 'User not found', 'ไม่พบไฟล์': 'File not found', 'ไม่มีสิทธิ์ทำรายการนี้': "You don't have permission for this", 'ไฟล์รูปไม่ถูกต้อง': 'Invalid image file', 'รูปใหญ่เกินไป (สูงสุด 1.5 MB)': 'Image too large (max 1.5 MB)', 'รหัสผ่านปัจจุบันไม่ถูกต้อง': 'Current password is wrong',
   'เซิร์ฟเวอร์ขัดข้อง ลองใหม่อีกครั้ง': 'Server error. Please try again.', 'เกิดข้อผิดพลาด': 'Something went wrong', 'ทำรายการถี่เกินไป รอสักครู่แล้วลองใหม่': 'Too many requests. Please wait a moment and try again.', 'ใส่รหัสผิดหลายครั้ง รอ 15 นาทีแล้วลองใหม่': 'Too many wrong passwords. Please wait 15 minutes and try again.',
 };
 

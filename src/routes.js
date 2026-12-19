@@ -1,4 +1,5 @@
 import express from 'express';
+import sharp from 'sharp';
 import bcrypt from 'bcryptjs';
 import { q, tx } from './db.js';
 import { config } from './config.js';
@@ -17,7 +18,7 @@ export const api = express.Router();
 const wrap = fn => (req, res, next) => fn(req, res, next).catch(next);
 const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
-const publicUser = u => ({ id: u.id, email: u.email, display_name: u.display_name, role: u.role, promptpay_id: u.promptpay_id });
+const publicUser = u => ({ id: u.id, email: u.email, display_name: u.display_name, role: u.role, promptpay_id: u.promptpay_id, avatar_ver: u.avatar ? u.avatar_ver : 0 });
 
 // ถ้าอีเมลอยู่ใน ADMIN_EMAILS ให้เป็นผู้ดูแลอัตโนมัติ
 async function promoteIfListed(u) {
@@ -80,6 +81,42 @@ api.patch('/me', requireAuth, wrap(async (req, res) => {
   res.json({ user: publicUser(u) });
 }));
 
+// ---------- ตั้งค่าบัญชี: รูปโปรไฟล์ / รหัสผ่าน ----------
+api.post('/me/avatar', requireAuth, rateLimit({ name: 'avatar', max: 20, windowMs: 3600e3, by: 'user' }), wrap(async (req, res) => {
+  const m = String(req.body?.image || '').match(/^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return bad(res, 'ไฟล์รูปไม่ถูกต้อง');
+  const input = Buffer.from(m[2], 'base64');
+  if (input.length > 1.5 * 1024 * 1024) return bad(res, 'รูปใหญ่เกินไป (สูงสุด 1.5 MB)');
+  let png;
+  try {
+    // ย่อเป็น 128x128 แบบคมชัด (เหมาะกับพิกเซลอาร์ต) และตัดข้อมูลอื่นในไฟล์ทิ้ง
+    png = await sharp(input, { animated: false, limitInputPixels: 4096 * 4096 })
+      .resize(128, 128, { fit: 'cover', kernel: 'nearest' }).png().toBuffer();
+  } catch { return bad(res, 'ไฟล์รูปไม่ถูกต้อง'); }
+  const u = (await q(`UPDATE users SET avatar=$2, avatar_ver=avatar_ver+1 WHERE id=$1 RETURNING *`, [req.user.id, png])).rows[0];
+  res.json({ user: publicUser(u) });
+}));
+
+api.delete('/me/avatar', requireAuth, wrap(async (req, res) => {
+  const u = (await q(`UPDATE users SET avatar=NULL, avatar_ver=avatar_ver+1 WHERE id=$1 RETURNING *`, [req.user.id])).rows[0];
+  res.json({ user: publicUser(u) });
+}));
+
+api.get('/avatars/:id.png', wrap(async (req, res) => {
+  const u = (await q(`SELECT avatar FROM users WHERE id=$1`, [Number(req.params.id) || 0])).rows[0];
+  if (!u?.avatar) return res.status(404).end();
+  res.type('png').set('Cache-Control', 'public, max-age=31536000, immutable').send(u.avatar);
+}));
+
+api.post('/me/password', requireAuth, rateLimit({ name: 'passwd', max: 10, windowMs: 3600e3, by: 'user' }), wrap(async (req, res) => {
+  const { current, next } = req.body || {};
+  if (typeof next !== 'string' || next.length < 8) return bad(res, 'รหัสผ่านต้องยาวอย่างน้อย 8 ตัว');
+  const u = (await q(`SELECT * FROM users WHERE id=$1`, [req.user.id])).rows[0];
+  if (!(await bcrypt.compare(String(current || ''), u.password_hash))) return bad(res, 'รหัสผ่านปัจจุบันไม่ถูกต้อง', 400);
+  await q(`UPDATE users SET password_hash=$2 WHERE id=$1`, [u.id, await bcrypt.hash(next, 10)]);
+  res.json({ ok: true });
+}));
+
 // ---------- แคนวาส ----------
 async function canvasPayload(day, withPixels) {
   const cv = (await q(`SELECT * FROM canvases WHERE day=$1`, [day])).rows[0];
@@ -92,11 +129,13 @@ async function canvasPayload(day, withPixels) {
   };
   if (withPixels) {
     const { rows } = await q(
-      `SELECT p.x,p.y,p.color,p.painter_id,u.display_name FROM pixels p JOIN users u ON u.id=p.painter_id WHERE p.day=$1`, [day]);
+      `SELECT p.x,p.y,p.color,p.painter_id FROM pixels p WHERE p.day=$1`, [day]);
     // ส่งแบบย่อ: ตำแหน่ง*8+สี และรหัสนักวาด เพื่อลดขนาดข้อมูล
-    const painters = {};
-    out.pixels = rows.map(r => { painters[r.painter_id] = r.display_name; return [(r.y * 256 + r.x) * 8 + r.color, r.painter_id]; });
-    out.painters = painters;
+    out.pixels = rows.map(r => [(r.y * 256 + r.x) * 8 + r.color, r.painter_id]);
+    const ids = [...new Set(rows.map(r => r.painter_id))];
+    const us = ids.length ? (await q(`SELECT id, display_name, avatar_ver, avatar IS NOT NULL AS has FROM users WHERE id = ANY($1)`, [ids])).rows : [];
+    out.painters = Object.fromEntries(us.map(u => [u.id, u.display_name]));
+    out.avatars = Object.fromEntries(us.filter(u => u.has).map(u => [u.id, u.avatar_ver]));
   }
   return out;
 }
@@ -153,7 +192,8 @@ api.get('/canvases', wrap(async (req, res) => {
     const p = await canvasPayload(r.day, false);
     p.sold = (await q(`SELECT COUNT(*)::int AS n FROM orders WHERE day=$1 AND status='paid'`, [r.day])).rows[0].n;
     p.contributors = (await q(
-      `SELECT u.display_name, c.pixel_count FROM contributions c JOIN users u ON u.id=c.painter_id WHERE c.day=$1 ORDER BY c.pixel_count DESC`, [r.day])).rows;
+      `SELECT u.id, u.display_name, c.pixel_count, CASE WHEN u.avatar IS NULL THEN 0 ELSE u.avatar_ver END AS avatar_ver
+         FROM contributions c JOIN users u ON u.id=c.painter_id WHERE c.day=$1 ORDER BY c.pixel_count DESC`, [r.day])).rows;
     list.push(p);
   }
   res.json(list);
@@ -295,7 +335,7 @@ api.post('/me/payouts', requireAuth, requireRole('painter', 'admin'), rateLimit(
 const admin = [requireAuth, requireRole('admin')];
 
 api.get('/admin/users', ...admin, wrap(async (req, res) => {
-  res.json((await q(`SELECT id,email,display_name,role,promptpay_id,created_at FROM users ORDER BY id`)).rows);
+  res.json((await q(`SELECT id,email,display_name,role,promptpay_id,created_at, CASE WHEN avatar IS NULL THEN 0 ELSE avatar_ver END AS avatar_ver FROM users ORDER BY id`)).rows);
 }));
 
 api.patch('/admin/users/:id', ...admin, wrap(async (req, res) => {

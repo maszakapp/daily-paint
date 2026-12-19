@@ -19,9 +19,11 @@
       <a href="#library" data-r="library" data-i18n="nav.library">คลังภาพของฉัน</a>
       <a href="#earnings" data-r="earnings" class="painter-only" data-i18n="nav.earnings">รายได้</a>
       <a href="#admin" data-r="admin" class="admin-only" data-i18n="nav.admin">ผู้ดูแล</a>
+      <a href="#settings" data-r="settings" class="user-only" data-i18n="nav.settings">ตั้งค่า</a>
     </nav>
     <div class="right">
       <span class="langs"><button data-lang="th">TH</button><button data-lang="en">EN</button></span>
+      <a id="meChip" href="#settings" class="me" hidden><img id="meAv" alt=""><span id="meName"></span></a>
       <button id="authBtn" class="ghost" data-i18n="auth.login">เข้าสู่ระบบ</button>
     </div>
   </div>
@@ -144,6 +146,38 @@
       <p class="mute" id="minTx"></p>
     </div>
     <div class="card"><h3 data-i18n="earn.history">ประวัติ</h3><ul id="hist" class="list"></ul></div>
+  </div>
+</section>
+
+<!-- ============ ตั้งค่า ============ -->
+<section id="v-settings" class="view page">
+  <h2 class="big-h" data-i18n="set.title">ตั้งค่า</h2>
+  <div class="two">
+    <div class="card">
+      <h3 data-i18n="set.profile">โปรไฟล์</h3>
+      <div class="avrow">
+        <img id="setAv" class="avbig" alt="">
+        <div class="stack-f">
+          <button type="button" id="avUp" data-i18n="set.upload">อัปโหลดรูปโปรไฟล์</button>
+          <button type="button" id="avDel" class="link" data-i18n="set.remove">ใช้รูปพิกเซลอัตโนมัติแทน</button>
+          <input type="file" id="avFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+          <p class="lbl" data-i18n="set.avHint">PNG / JPG / GIF ไม่เกิน 1.5 MB ระบบจะย่อเป็น 128×128</p>
+        </div>
+      </div>
+      <form id="nameF" class="stack-f" style="margin-top:18px">
+        <label><span data-i18n="set.name">ชื่อที่แสดง</span><input id="nameIn" maxlength="40" required></label>
+        <p class="lbl"><span data-i18n="auth.email">อีเมล</span>: <span id="setEmail"></span></p>
+        <button data-i18n="save">บันทึก</button>
+      </form>
+    </div>
+    <div class="card">
+      <h3 data-i18n="set.password">เปลี่ยนรหัสผ่าน</h3>
+      <form id="pwF" class="stack-f">
+        <label><span data-i18n="set.pwCur">รหัสผ่านปัจจุบัน</span><input id="pwCur" type="password" required autocomplete="current-password"></label>
+        <label><span data-i18n="set.pwNew">รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)</span><input id="pwNew" type="password" required minlength="8" autocomplete="new-password"></label>
+        <button data-i18n="set.pwGo">เปลี่ยนรหัสผ่าน</button>
+      </form>
+    </div>
   </div>
 </section>
 
