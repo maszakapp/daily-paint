@@ -44,7 +44,7 @@ export function renderLive(pixels, palette) {
 
 // ลายน้ำสำหรับภาพตัวอย่าง: ภาพตัวอย่างขยายจาก 256 แบบคมชัด ถ้าไม่มีลายน้ำจะได้ภาพเดียวกับไฟล์ที่ขาย
 // ตัวอักษรวาดเป็นพิกเซลเอง (เครื่องเซิร์ฟเวอร์ไม่มีฟอนต์ ข้อความ SVG จึงกลายเป็นกล่องสี่เหลี่ยม)
-// ทำเป็นแถวข้อความ "DAILY PAINT" พาดเฉียงห่างๆ สีขาวโปร่ง มีเงาบาง ไม่มีแถบทึบแล้ว
+// ทำเป็นแถวข้อความ "DAILY PAINT" พาดเฉียงห่างๆ สีขาวจาง (30%) มีเงาจางมาก ไม่มีแถบทึบ
 const GLYPHS = {
   D: ['11110', '10001', '10001', '10001', '10001', '10001', '11110'],
   A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
@@ -76,16 +76,16 @@ export function watermarkSvg(size) {
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${size}" height="${size}">` +
     `<defs><path id="w" d="${textPath(WM_TEXT)}"/></defs>` +
     `<g transform="rotate(-30 ${size / 2} ${size / 2}) scale(${u})">` +
-    `<g transform="translate(0.5 0.5)" fill="#000000" fill-opacity="0.22">${uses}</g>` +
-    `<g fill="#ffffff" fill-opacity="0.5">${uses}</g></g></svg>`);
+    `<g transform="translate(0.5 0.5)" fill="#000000" fill-opacity="0.1">${uses}</g>` +
+    `<g fill="#ffffff" fill-opacity="0.3">${uses}</g></g></svg>`);
 }
 
-// ภาพเล็กไม่มีลายน้ำ สำหรับวางในภาพจำลองสินค้าเท่านั้น: ย่อจาก 256 เหลือ 128 แบบเฉลี่ยสี
-// พิกเซลถูกผสมกัน ขยายกลับเป็นภาพคมชัดที่ขายไม่ได้ (ภาพ 256 แบบคมชัดคือภาพเต็มที่ขาย จึงไม่ส่งขนาดนั้น)
+// ภาพเล็กไม่มีลายน้ำ สำหรับวางในภาพจำลองสินค้าเท่านั้น: ย่อจาก 256 เหลือ 128 แบบเลือกพิกเซล (คมเป็นพิกเซลอาร์ต)
+// เหลือแค่หนึ่งในสี่ของพิกเซล ขยายกลับเป็นภาพเต็มที่ขายไม่ได้ (ภาพ 256 แบบคมชัดคือภาพเต็มที่ขาย จึงไม่ส่งขนาดนั้น)
 export const MOCK_SIZE = 128;
 export async function renderMock(pixels, palette) {
   const base = await renderCanvas(pixels, palette, W);
-  return sharp(base).resize(MOCK_SIZE, MOCK_SIZE, { kernel: 'lanczos3' }).png().toBuffer();
+  return sharp(base).resize(MOCK_SIZE, MOCK_SIZE, { kernel: 'nearest' }).png().toBuffer();
 }
 
 // ภาพตัวอย่างสำหรับหน้าร้าน (มีลายน้ำ)
