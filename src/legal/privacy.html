@@ -1,6 +1,6 @@
 <section class="card" id="th" lang="th">
   <h1>นโยบายความเป็นส่วนตัว</h1>
-  <p class="mute">มีผลตั้งแต่ 19 ธันวาคม 2026 · ติดต่อ <a href="mailto:{{CONTACT}}">{{CONTACT}}</a></p>
+  <p class="mute">ปรับปรุงล่าสุด 19 ธันวาคม 2026 (เพิ่มบัตรและ PayPal) · ติดต่อ <a href="mailto:{{CONTACT}}">{{CONTACT}}</a></p>
   <p>Daily Paint เป็นเว็บที่ทุกคนวาดภาพพิกเซลร่วมกันวันละหนึ่งแผ่น แล้วขายภาพของวันนั้นเป็นไฟล์ดิจิทัล หน้านี้บอกตรงๆ ว่าเว็บเก็บข้อมูลอะไร ใช้ทำอะไร และใครเห็นบ้าง</p>
 
   <h2>1. ข้อมูลที่เราเก็บ</h2>
@@ -8,7 +8,8 @@
     <li><b>บัญชี:</b> อีเมล, รหัสผ่าน (เก็บแบบเข้ารหัสทางเดียวด้วย bcrypt ไม่มีใครอ่านรหัสจริงได้ รวมถึงผู้ดูแล), ชื่อที่แสดง, รูปโปรไฟล์ถ้าคุณอัปโหลด (ย่อเหลือ 128×128), สิทธิ์ในเว็บ (ผู้ซื้อ นักวาด หรือผู้ดูแล) และวันที่สมัคร</li>
     <li><b>เข้าสู่ระบบด้วย Google:</b> รหัสบัญชี Google (ตัวเลขประจำบัญชีที่ Google ให้) และอีเมลที่ Google ยืนยันแล้ว เราขอจาก Google แค่อีเมลเท่านั้น ไม่ได้ขอรายชื่อติดต่อ ไฟล์ หรือข้อมูลอื่น</li>
     <li><b>ผลงาน:</b> พิกเซลที่คุณวาด (ตำแหน่ง สี เวลา และบัญชีที่วาด) และจำนวนพิกเซลของแต่ละคนตอนปิดแคนวาส ซึ่งใช้แบ่งรายได้</li>
-    <li><b>การซื้อ:</b> คำสั่งซื้อ (ภาพของวันไหน ยอดเงิน สถานะ เลขรายการชำระเงินของ Omise เลขฉบับ เวลาที่จ่าย และยอดที่คืนเงิน) การจ่ายเงินทำผ่าน Omise ด้วย PromptPay เว็บนี้ไม่เห็นและไม่เก็บเลขบัญชีธนาคารหรือข้อมูลบัตรของคุณ</li>
+    <li><b>การซื้อ:</b> คำสั่งซื้อ (ภาพของวันไหน ยอดเงิน ช่องทางจ่าย สถานะ เลขรายการของ Omise หรือ PayPal ค่าธรรมเนียมที่ผู้ให้บริการหัก เลขฉบับ เวลาที่จ่าย และยอดที่คืนเงิน)</li>
+    <li><b>การจ่ายเงิน:</b> PromptPay และบัตรจ่ายผ่าน Omise ส่วน PayPal จ่ายที่เว็บของ PayPal เลขบัตรที่คุณกรอกส่งตรงไปที่ Omise ผ่านฟอร์มของ Omise เว็บนี้ได้แค่รหัสอ้างอิง (token) จึงไม่เห็นและไม่เก็บเลขบัตร วันหมดอายุ รหัสหลังบัตร หรือเลขบัญชีธนาคารของคุณ ข้อมูลบัญชี PayPal ของคุณ (เช่น ชื่อและอีเมลของ PayPal) เราไม่เก็บ</li>
     <li><b>นักวาด:</b> เบอร์โทรหรือเลขบัตรประชาชนที่ใช้เป็น PromptPay สำหรับรับเงิน ประวัติรายได้ และคำขอถอนเงิน (คำขอถอนเงินเก็บเลข PromptPay ณ ตอนที่ขอไว้ด้วย)</li>
     <li><b>รหัสเชื่อม Aseprite:</b> เก็บเฉพาะค่า hash ของรหัสและเวลาที่ใช้ล่าสุด ตัวรหัสจริงอยู่ในสคริปต์บนเครื่องของคุณ</li>
     <li><b>ข้อมูลทางเทคนิค:</b> เซิร์ฟเวอร์ใช้ IP address นับความถี่การใช้งานเพื่อกันการเดารหัสและการโจมตี โดยเก็บไว้ในหน่วยความจำชั่วคราวและไม่บันทึกลงฐานข้อมูล ผู้ให้บริการโฮสต์อาจบันทึกล็อกการเข้าถึงตามระบบของเขา</li>
@@ -33,7 +34,8 @@
 
   <h2>5. บริการภายนอกที่ได้รับข้อมูล</h2>
   <ul>
-    <li><b>Omise:</b> รับยอดเงิน เลขคำสั่งซื้อ และวันที่ของภาพ เพื่อสร้าง QR PromptPay และรับชำระเงิน รูป QR โหลดจากเซิร์ฟเวอร์ของ Omise</li>
+    <li><b>Omise:</b> รับยอดเงิน เลขคำสั่งซื้อ และวันที่ของภาพ เพื่อสร้าง QR PromptPay และตัดบัตร ข้อมูลบัตรคุณกรอกในฟอร์มของ Omise โดยตรง และธนาคารอาจขอยืนยันตัวตน (3-D Secure) รูป QR และฟอร์มบัตรโหลดจากเซิร์ฟเวอร์ของ Omise</li>
+    <li><b>PayPal:</b> รับยอดเงิน เลขคำสั่งซื้อ และวันที่ของภาพ เมื่อคุณเลือกจ่ายด้วย PayPal การจ่ายและข้อมูลบัญชีของคุณอยู่ภายใต้นโยบายของ PayPal</li>
     <li><b>Google:</b> เฉพาะเมื่อคุณกดเข้าสู่ระบบด้วย Google และฟอนต์ของเว็บโหลดจาก Google Fonts ซึ่งทำให้ Google เห็น IP address ของคุณ</li>
     <li><b>Railway:</b> ผู้ให้บริการเซิร์ฟเวอร์และฐานข้อมูลของเว็บ</li>
   </ul>
@@ -50,7 +52,7 @@
 
 <section class="card" id="en" lang="en">
   <h1>Privacy Policy</h1>
-  <p class="mute">Effective 19 December 2026 · Contact <a href="mailto:{{CONTACT}}">{{CONTACT}}</a></p>
+  <p class="mute">Last updated 19 December 2026 (cards and PayPal added) · Contact <a href="mailto:{{CONTACT}}">{{CONTACT}}</a></p>
   <p>Daily Paint is a site where everyone paints one shared pixel canvas each day, and that day's picture is then sold as a digital file. This page says plainly what the site stores, what it is used for and who can see it.</p>
 
   <h2>1. What we store</h2>
@@ -58,7 +60,8 @@
     <li><b>Account:</b> email, password (stored as a one-way bcrypt hash that nobody, including the admins, can read back), display name, profile picture if you upload one (resized to 128×128), your role (buyer, painter or admin) and the date you signed up.</li>
     <li><b>Google sign-in:</b> your Google account ID (the number Google assigns to the account) and your Google-verified email. We only ask Google for your email, not your contacts, files or anything else.</li>
     <li><b>Your painting:</b> the pixels you paint (position, colour, time and which account painted them) and each painter's pixel count when the canvas closes, which is used to share revenue.</li>
-    <li><b>Purchases:</b> orders (which day's picture, amount, status, Omise payment ID, edition number, payment time and any refunded amount). Payments go through Omise with PromptPay; this site never sees or stores your bank account or card details.</li>
+    <li><b>Purchases:</b> orders (which day's picture, amount, payment method, status, Omise or PayPal payment ID, the fee the provider deducted, edition number, payment time and any refunded amount).</li>
+    <li><b>Payments:</b> PromptPay and cards are processed by Omise; PayPal payments happen on PayPal's site. Card details you enter go straight to Omise through Omise's own form, and this site only receives a reference token, so it never sees or stores your card number, expiry date, security code or bank account. We do not store your PayPal account details (such as your PayPal name or email).</li>
     <li><b>Painters:</b> the phone or national ID number you use as PromptPay to receive money, your earnings history and payout requests (each request keeps the PromptPay number used at the time).</li>
     <li><b>Aseprite connect codes:</b> only a hash of the code and when it was last used. The code itself stays in the script on your computer.</li>
     <li><b>Technical data:</b> the server uses your IP address to count requests and block password guessing and attacks. This is kept briefly in server memory and is not written to the database. Our hosting provider may keep access logs under its own systems.</li>
@@ -83,7 +86,8 @@
 
   <h2>5. Outside services that receive data</h2>
   <ul>
-    <li><b>Omise:</b> the amount, order ID and picture date, to create the PromptPay QR code and take payment. The QR image loads from Omise's servers.</li>
+    <li><b>Omise:</b> the amount, order ID and picture date, to create the PromptPay QR code and charge cards. You type card details into Omise's own form, and your bank may ask you to confirm the payment (3-D Secure). The QR image and card form load from Omise's servers.</li>
+    <li><b>PayPal:</b> the amount, order ID and picture date, when you choose to pay with PayPal. The payment and your account details are covered by PayPal's own policies.</li>
     <li><b>Google:</b> only when you choose to sign in with Google. The site's fonts also load from Google Fonts, so Google sees your IP address.</li>
     <li><b>Railway:</b> hosts the site's server and database.</li>
   </ul>

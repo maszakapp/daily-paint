@@ -32,6 +32,19 @@ export function createPromptPayCharge({ amountSatang, orderId, day }) {
   });
 }
 
+// จ่ายด้วยบัตร: token มาจาก Omise.js ในเบราว์เซอร์ (เลขบัตรไม่ผ่านเซิร์ฟเวอร์เรา)
+// ถ้าธนาคารต้องยืนยัน 3-D Secure charge จะมี authorize_uri ให้พาผู้ซื้อไป แล้ว Omise ส่งกลับมาที่ return_uri
+export function createCardCharge({ amountSatang, orderId, day, token, returnUri }) {
+  return call('POST', '/charges', {
+    amount: String(amountSatang),
+    currency: 'THB',
+    card: token,
+    return_uri: returnUri,
+    description: `Daily paint ${day}`,
+    'metadata[order_id]': orderId,
+  });
+}
+
 export const retrieveCharge = id => call('GET', `/charges/${encodeURIComponent(id)}`);
 
 // ตรวจลายเซ็น webhook ตามเอกสาร Omise:

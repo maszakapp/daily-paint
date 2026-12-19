@@ -68,6 +68,19 @@ npm start                   # เปิด http://localhost:3000
 แต่เพราะการสมัครด้วยรหัสผ่านไม่เคยยืนยันอีเมล บัญชีนั้นอาจเป็นของคนอื่นที่สมัครด้วยอีเมลเราไว้ก่อน ตอนผูกจึงล้างรหัสผ่าน, ล็อกอินเก่าทุกเครื่อง,
 รหัสเชื่อม Aseprite, เลข PromptPay และยกเลิกคำขอถอนเงินที่ยังไม่โอน (คืนยอดเข้าบัญชี) · ตั้งรหัสผ่านใหม่ได้ภายใน 15 นาทีหลังเข้าสู่ระบบด้วย Google
 
+## จ่ายด้วยบัตรและ PayPal (ไม่บังคับ)
+
+**บัตร (ผ่าน Omise):** ขอเปิดรับบัตรในบัญชี Omise แล้วใส่ public key (`pkey_...`) ใน `OMISE_PUBLIC_KEY`
+ฟอร์มบัตรเป็นของ Omise เลขบัตรไม่ผ่านเซิร์ฟเวอร์เรา ถ้าธนาคารขอ 3-D Secure ระบบพาผู้ซื้อไปยืนยันแล้วกลับมาเช็กกับ Omise ให้เอง
+
+**PayPal:**
+1. developer.paypal.com › Apps & Credentials › สร้างแอป (เริ่มที่ Sandbox) › ได้ Client ID และ Secret
+2. ในแอปเดียวกัน › Webhooks › Add webhook: URL `https://โดเมนของคุณ/api/webhooks/paypal`
+   เลือก `CHECKOUT.ORDER.APPROVED`, `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.DENIED`, `PAYMENT.CAPTURE.REFUNDED`, `PAYMENT.CAPTURE.REVERSED` แล้วคัดลอก Webhook ID
+3. ใส่ `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`, `PAYPAL_MODE=sandbox` · พร้อมรับเงินจริงแล้วเปลี่ยนเป็นคีย์ Live และ `PAYPAL_MODE=live`
+
+ทุกช่องทางใช้ระบบออเดอร์ เลขฉบับ การแบ่งรายได้ 90% (จากยอดสุทธิหลังค่าธรรมเนียมของผู้ให้บริการ) และการหักคืนเมื่อคืนเงินชุดเดียวกัน
+
 ## ตั้งค่า Omise
 
 1. สมัคร Omise และใช้ **test key** ก่อน (`skey_test_...`)

@@ -8,7 +8,8 @@ import crypto from 'node:crypto';
 import { dayKey, dayStartMs, addDays, dayNumber } from './day.js';
 import { ensureCanvas, previewKey } from './jobs.js';
 import { randomPalette } from './random.js';
-import { createPromptPayCharge, retrieveCharge, verifyWebhookSignature } from './omise.js';
+import { createPromptPayCharge, createCardCharge, retrieveCharge, verifyWebhookSignature } from './omise.js';
+import { paypalEnabled, createPaypalOrder, syncPaypalOrder, verifyPaypalWebhook, orderForPaypalEvent } from './paypal.js';
 import { applyCharge } from './payments.js';
 import * as storage from './storage.js';
 import { renderLive, renderCanvas, renderPreview } from './render.js';
@@ -299,21 +300,60 @@ async function canvasImage(day, kind) {
 }
 
 // ---------- ร้านค้า ----------
+// ช่องทางจ่ายที่เปิดอยู่ (ตามค่าที่ตั้งไว้บนเซิร์ฟเวอร์) หน้าเว็บใช้ซ่อน/แสดงตัวเลือก
+const methods = () => ({
+  promptpay: !!config.omiseSecretKey,
+  card: !!(config.omiseSecretKey && config.omisePublicKey),
+  paypal: paypalEnabled(),
+});
+api.get('/payments/config', (req, res) => res.json({ ...methods(), omise_public_key: methods().card ? config.omisePublicKey : null }));
+
+// ลิงก์ 3-D Secure ต้องเป็น https บนโดเมนของ Omise เท่านั้น (กันพาผู้ซื้อไปที่อื่น)
+const okAuthorizeUri = u => { try { const x = new URL(u); return x.protocol === 'https:' && (x.hostname === 'omise.co' || x.hostname.endsWith('.omise.co')); } catch { return false; } };
+
 api.post('/canvases/:day/buy', requireAuth, rateLimit({ name: 'buy', max: 10, windowMs: 10 * 60e3, by: 'user' }), wrap(async (req, res) => {
   const day = req.params.day;
   if (!isDay(day)) return bad(res, 'วันที่ไม่ถูกต้อง');
+  const method = req.body?.method === undefined ? 'promptpay' : String(req.body.method);
+  if (!['promptpay', 'card', 'paypal'].includes(method) || !methods()[method]) return bad(res, 'ช่องทางจ่ายนี้ยังไม่เปิดใช้');
+  const token = method === 'card' ? String(req.body?.token || '') : null;
+  if (method === 'card' && !/^tokn_[A-Za-z0-9_]+$/.test(token)) return bad(res, 'ข้อมูลบัตรไม่ถูกต้อง');
   const cv = (await q(`SELECT * FROM canvases WHERE day=$1`, [day])).rows[0];
   if (!cv || cv.status !== 'on_sale' || new Date(cv.sale_ends_at) < new Date()) return bad(res, 'ภาพนี้ไม่ได้เปิดขายแล้ว', 409);
+  // ราคามาจากฐานข้อมูลเสมอ ไม่รับจากหน้าเว็บ
   const order = (await q(
-    `INSERT INTO orders (day, buyer_id, amount_satang) VALUES ($1,$2,$3) RETURNING *`, [day, req.user.id, cv.price_satang])).rows[0];
+    `INSERT INTO orders (day, buyer_id, amount_satang, provider) VALUES ($1,$2,$3,$4) RETURNING *`, [day, req.user.id, cv.price_satang, method])).rows[0];
+  const failed = async (e, msg = 'สร้างรายการชำระเงินไม่สำเร็จ ลองใหม่อีกครั้ง') => {
+    await q(`UPDATE orders SET status='failed' WHERE id=$1`, [order.id]);
+    console.error(e?.omise || e?.paypal || e);
+    return bad(res, msg, 502);
+  };
+
+  if (method === 'paypal') {
+    let pp;
+    try { pp = await createPaypalOrder(order, config.publicUrl); } catch (e) { return failed(e); }
+    await q(`UPDATE orders SET paypal_order_id=$2 WHERE id=$1`, [order.id, pp.paypalOrderId]);
+    return res.json({ order_id: order.id, amount_satang: order.amount_satang, approve_url: pp.approveUrl });
+  }
+
+  if (method === 'card') {
+    let charge;
+    try {
+      charge = await createCardCharge({ amountSatang: order.amount_satang, orderId: order.id, day, token,
+        returnUri: `${config.publicUrl}/api/payments/omise/return?order=${order.id}` });
+    } catch (e) { return failed(e, 'ตัดบัตรไม่สำเร็จ ตรวจข้อมูลบัตรแล้วลองใหม่'); }
+    await q(`UPDATE orders SET omise_charge_id=$2 WHERE id=$1`, [order.id, charge.id]);
+    const o = (await applyCharge(charge)) || order;
+    if (o.status === 'paid') return res.json({ order_id: order.id, status: 'paid', edition_no: o.edition_no });
+    if (o.status === 'failed' || charge.status === 'failed') return bad(res, 'บัตรถูกปฏิเสธ ลองบัตรอื่นหรือช่องทางอื่น', 402);
+    if (charge.authorize_uri && okAuthorizeUri(charge.authorize_uri)) return res.json({ order_id: order.id, status: 'pending', authorize_uri: charge.authorize_uri });
+    return res.json({ order_id: order.id, status: o.status });
+  }
+
   let charge;
   try {
     charge = await createPromptPayCharge({ amountSatang: order.amount_satang, orderId: order.id, day });
-  } catch (e) {
-    await q(`UPDATE orders SET status='failed' WHERE id=$1`, [order.id]);
-    console.error(e.omise || e);
-    return bad(res, 'สร้างรายการชำระเงินไม่สำเร็จ ลองใหม่อีกครั้ง', 502);
-  }
+  } catch (e) { return failed(e); }
   await q(`UPDATE orders SET omise_charge_id=$2 WHERE id=$1`, [order.id, charge.id]);
   res.json({
     order_id: order.id,
@@ -323,15 +363,43 @@ api.post('/canvases/:day/buy', requireAuth, rateLimit({ name: 'buy', max: 10, wi
   });
 }));
 
+// ผู้ซื้อกลับมาจาก 3-D Secure / PayPal: เช็กสถานะกับผู้ให้บริการโดยตรง แล้วพากลับหน้าเว็บ
+// (ไม่ต้องล็อกอิน เพราะไม่ได้เชื่อข้อมูลจากที่อยู่ และไม่บอกอะไรนอกจากเลขออเดอร์ที่ผู้ซื้อมีอยู่แล้ว)
+const isUuid = s => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s || ''));
+api.get('/payments/omise/return', rateLimit({ name: 'payret', max: 30, windowMs: 60e3 }), wrap(async (req, res) => {
+  const id = String(req.query.order || '');
+  if (!isUuid(id)) return res.redirect(302, '/#shop');
+  const o = (await q(`SELECT omise_charge_id FROM orders WHERE id=$1 AND provider='card'`, [id])).rows[0];
+  if (o?.omise_charge_id) { try { await applyCharge(await retrieveCharge(o.omise_charge_id)); } catch (e) { console.error(e.omise || e); } }
+  res.redirect(302, `/#paid=${id}`);
+}));
+api.get('/payments/paypal/return', rateLimit({ name: 'payret', max: 30, windowMs: 60e3 }), wrap(async (req, res) => {
+  const id = String(req.query.order || '');
+  if (!isUuid(id)) return res.redirect(302, '/#shop');
+  const o = (await q(`SELECT paypal_order_id FROM orders WHERE id=$1 AND provider='paypal'`, [id])).rows[0];
+  if (!o) return res.redirect(302, '/#shop');
+  if (req.query.cancel) {
+    await q(`UPDATE orders SET status='failed' WHERE id=$1 AND status='pending'`, [id]);
+    return res.redirect(302, `/#paid=${id}`);
+  }
+  // PayPal ส่งเลขออเดอร์ของเขามาใน token: ต้องตรงกับที่เราเก็บไว้
+  if (String(req.query.token || '') === o.paypal_order_id) {
+    try { await syncPaypalOrder(id); } catch (e) { console.error('[paypal]', e.paypal || e.message); }
+  }
+  res.redirect(302, `/#paid=${id}`);
+}));
+
 // หน้าเว็บถามสถานะเป็นระยะ; ถ้ายังรอจ่าย จะเช็กกับ Omise โดยตรงด้วย (กันกรณี webhook ไม่มา)
 api.get('/orders/:id', requireAuth, rateLimit({ name: 'order', max: 60, windowMs: 60e3, by: 'user' }), wrap(async (req, res) => {
   let o = (await q(`SELECT * FROM orders WHERE id::text=$1 AND buyer_id=$2`, [req.params.id, req.user.id])).rows[0];
   if (!o) return bad(res, 'ไม่พบคำสั่งซื้อ', 404);
   // เช็กกับ Omise ไม่เกิน 1 ครั้งต่อ 10 วินาทีต่อออเดอร์ (จองช่วงเวลาไว้ก่อน กันคำขอพร้อมกันยิงซ้ำ)
-  const claim = o.status === 'pending' && o.omise_charge_id && Date.now() - new Date(o.created_at) > 5000
+  const claim = o.status === 'pending' && (o.omise_charge_id || o.paypal_order_id) && Date.now() - new Date(o.created_at) > 5000
     && (await q(`UPDATE orders SET checked_at=now() WHERE id=$1 AND (checked_at IS NULL OR checked_at < now() - interval '10 seconds') RETURNING id`, [o.id])).rowCount;
   if (claim) {
-    try { o = (await applyCharge(await retrieveCharge(o.omise_charge_id))) || o; } catch (e) { console.error(e.omise || e); }
+    try {
+      o = (o.provider === 'paypal' ? await syncPaypalOrder(o.id) : await applyCharge(await retrieveCharge(o.omise_charge_id))) || o;
+    } catch (e) { console.error(e.omise || e.paypal || e); }
   }
   res.json({ id: o.id, day: o.day, status: o.status, edition_no: o.edition_no });
 }));
@@ -487,6 +555,30 @@ webhook.post('/api/webhooks/omise', express.raw({ type: '*/*', limit: '1mb' }), 
       await applyCharge(await retrieveCharge(chargeId));
     } catch (e) {
       await q(`DELETE FROM webhook_events WHERE id=$1`, [ev.id]); // ให้ประมวลผลใหม่ได้ถ้าส่งมาซ้ำ
+      throw e;
+    }
+  }
+  res.status(200).end();
+}));
+
+// ---------- Webhook จาก PayPal ----------
+// ตรวจลายเซ็นผ่าน API ของ PayPal แล้วอ่านสถานะจริงจาก PayPal อีกรอบ (capture สำเร็จ / คืนเงิน / ถูกเรียกเงินคืน)
+webhook.post('/api/webhooks/paypal', express.raw({ type: '*/*', limit: '1mb' }), wrap(async (req, res) => {
+  if (!paypalEnabled()) return res.status(404).end();
+  let ev;
+  try { ev = JSON.parse((req.body instanceof Buffer ? req.body : Buffer.from('')).toString('utf8')); } catch { return res.status(400).end(); }
+  let ok = false;
+  try { ok = await verifyPaypalWebhook(req.headers, ev); } catch (e) { console.error('[paypal webhook verify]', e.paypal || e.message); }
+  if (!ok) return res.status(401).end();
+  if (!ev?.id || typeof ev.event_type !== 'string') return res.status(200).end();
+  const key = 'paypal:' + ev.id;
+  const fresh = (await q(`INSERT INTO webhook_events (id, type) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING id`, [key, ev.event_type])).rowCount;
+  if (fresh && /^(CHECKOUT\.ORDER\.|PAYMENT\.CAPTURE\.)/.test(ev.event_type)) {
+    try {
+      const id = await orderForPaypalEvent(ev);
+      if (id) await syncPaypalOrder(id);
+    } catch (e) {
+      await q(`DELETE FROM webhook_events WHERE id=$1`, [key]); // ให้ PayPal ส่งซ้ำแล้วประมวลผลใหม่ได้
       throw e;
     }
   }

@@ -17,28 +17,13 @@ export async function applyCharge(charge) {
     }
     if (order.omise_charge_id !== charge.id) return null;
     await c.query(`UPDATE orders SET checked_at=now() WHERE id=$1`, [order.id]);
-    if (order.status === 'paid') return applyRefund(c, order, charge);
+    if (order.status === 'paid') return settleRefund(c, order, chargeRefunded(charge, order));
 
     if (charge.status === 'successful' && charge.paid && charge.amount === order.amount_satang && charge.currency?.toUpperCase() === 'THB') {
-      // ล็อกแคนวาสของวันนั้นเพื่อแจกเลขฉบับต่อกันไม่ชน
-      await c.query(`SELECT 1 FROM canvases WHERE day=$1 FOR UPDATE`, [order.day]);
-      const ed = (await c.query(`SELECT COALESCE(MAX(edition_no),0)+1 AS n FROM orders WHERE day=$1`, [order.day])).rows[0].n;
       const net = Number.isFinite(charge.net) ? charge.net : order.amount_satang;
-      const upd = await c.query(
-        `UPDATE orders SET status='paid', paid_at=now(), edition_no=$2, net_satang=$3 WHERE id=$1 RETURNING *`,
-        [order.id, ed, net],
-      );
-      // แบ่งรายได้ตามสัดส่วนพิกเซลที่บันทึกไว้ตอนถ่ายภาพ
-      const contrib = (await c.query(`SELECT painter_id, pixel_count FROM contributions WHERE day=$1`, [order.day])).rows;
-      const { shares, platform } = splitRevenue(net, contrib, config.painterSharePercent);
-      for (const s of shares)
-        await c.query(
-          `INSERT INTO ledger (painter_id, amount_satang, kind, order_id) VALUES ($1,$2,'earning',$3) ON CONFLICT DO NOTHING`,
-          [s.painter_id, s.amount, order.id],
-        );
-      await c.query(`INSERT INTO platform_revenue (order_id, amount_satang) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [order.id, platform]);
+      const paid = await settlePaid(c, order, { net, fee: order.amount_satang - net });
       // ถ้าจ่ายแล้วคืนเงินไปก่อนเราเห็น ให้หักคืนในรอบเดียวกัน
-      return applyRefund(c, upd.rows[0], charge);
+      return settleRefund(c, paid, chargeRefunded(charge, order));
     }
     if (charge.status === 'failed' || charge.status === 'expired') {
       const upd = await c.query(`UPDATE orders SET status=$2 WHERE id=$1 AND status='pending' RETURNING *`, [order.id, charge.status]);
@@ -48,10 +33,34 @@ export async function applyCharge(charge) {
   });
 }
 
-// คืนเงินผ่าน Omise: หักรายได้นักวาดและแพลตฟอร์มตามสัดส่วนยอดที่คืน (คืนบางส่วนได้ เห็นซ้ำไม่หักซ้ำ)
-async function applyRefund(c, order, charge) {
-  const refunded = Math.min(order.amount_satang, Math.max(0, Math.floor(Number(charge.refunded_amount) || 0)));
-  if (refunded <= order.refunded_satang) return order;
+const chargeRefunded = (charge, order) => Math.min(order.amount_satang, Math.max(0, Math.floor(Number(charge.refunded_amount) || 0)));
+
+// ทำให้ออเดอร์เป็น "จ่ายแล้ว": แจกเลขฉบับ บันทึกยอดสุทธิ/ค่าธรรมเนียม แบ่งรายได้ (ใช้กับทุกช่องทางจ่าย)
+// ต้องเรียกในทรานแซกชันที่ล็อกแถวออเดอร์ไว้แล้ว (SELECT ... FOR UPDATE)
+export async function settlePaid(c, order, { net, fee }) {
+  if (order.status === 'paid') return order;
+  // ล็อกแคนวาสของวันนั้นเพื่อแจกเลขฉบับต่อกันไม่ชน
+  await c.query(`SELECT 1 FROM canvases WHERE day=$1 FOR UPDATE`, [order.day]);
+  const ed = (await c.query(`SELECT COALESCE(MAX(edition_no),0)+1 AS n FROM orders WHERE day=$1`, [order.day])).rows[0].n;
+  const upd = (await c.query(
+    `UPDATE orders SET status='paid', paid_at=now(), edition_no=$2, net_satang=$3, fee_satang=$4 WHERE id=$1 RETURNING *`,
+    [order.id, ed, net, Math.max(0, fee)])).rows[0];
+  // แบ่งรายได้ตามสัดส่วนพิกเซลที่บันทึกไว้ตอนถ่ายภาพ
+  const contrib = (await c.query(`SELECT painter_id, pixel_count FROM contributions WHERE day=$1`, [order.day])).rows;
+  const { shares, platform } = splitRevenue(net, contrib, config.painterSharePercent);
+  for (const s of shares)
+    await c.query(
+      `INSERT INTO ledger (painter_id, amount_satang, kind, order_id) VALUES ($1,$2,'earning',$3) ON CONFLICT DO NOTHING`,
+      [s.painter_id, s.amount, order.id]);
+  await c.query(`INSERT INTO platform_revenue (order_id, amount_satang) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [order.id, platform]);
+  return upd;
+}
+
+// คืนเงิน (ทุกช่องทาง): refunded = ยอดที่คืนไปแล้วทั้งหมด (สตางค์) หักรายได้นักวาดและแพลตฟอร์มตามสัดส่วน
+// คืนบางส่วนได้ เห็นซ้ำไม่หักซ้ำ
+export async function settleRefund(c, order, refundedSatang) {
+  const refunded = Math.min(order.amount_satang, Math.max(0, Math.floor(refundedSatang)));
+  if (order.status !== 'paid' || refunded <= order.refunded_satang) return order;
   const earnings = (await c.query(
     `SELECT painter_id, COALESCE(SUM(amount_satang) FILTER (WHERE kind='earning'), 0)::int AS earned,
             COALESCE(-SUM(amount_satang) FILTER (WHERE kind='refund'), 0)::int AS taken

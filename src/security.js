@@ -30,11 +30,13 @@ export function securityHeaders(req, res, next) {
   res.set({
     'Content-Security-Policy': [
       "default-src 'self'",
-      "script-src 'self'",
+      "script-src 'self' https://cdn.omise.co",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com",
       "img-src 'self' data: blob: https://api.omise.co https://*.omise.co",
-      "connect-src 'self'",
+      "connect-src 'self' https://vault.omise.co https://api.omise.co",
+      // ฟอร์มบัตรของ Omise (OmiseCard) เปิดเป็น iframe จากโดเมนของ Omise เลขบัตรจึงไม่ผ่านหน้าเว็บเรา
+      "frame-src https://cdn.omise.co https://*.omise.co",
       "frame-ancestors 'none'",
       "base-uri 'none'",
       "form-action 'self'",

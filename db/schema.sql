@@ -146,6 +146,13 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS password_set BOOLEAN NOT NULL DEFAULT true;
 CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL;
 
+-- ช่องทางจ่าย: promptpay / card (ผ่าน Omise) / paypal และค่าธรรมเนียมที่ผู้ให้บริการหัก
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'promptpay';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS fee_satang INTEGER;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS paypal_order_id TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS paypal_capture_id TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS orders_paypal_order ON orders(paypal_order_id) WHERE paypal_order_id IS NOT NULL;
+
 -- รุ่นของโทเคนล็อกอิน: เพิ่มเลขเมื่อเปลี่ยนรหัสผ่าน โทเคนเก่าทุกอันจะใช้ไม่ได้ทันที
 ALTER TABLE users ADD COLUMN IF NOT EXISTS token_ver INTEGER NOT NULL DEFAULT 0;
 
