@@ -271,15 +271,25 @@ body.shield canvas.prot{filter:blur(18px);opacity:.25}
 .mocks figcaption{font-size:12px;color:var(--mute,#777);margin-top:4px}
 .gal .feature .mocks{grid-column:1/-1}
 .lic{font-size:13px;margin-top:8px}
-.licpick{border:0;padding:0;margin:0 0 4px;display:grid;gap:8px}
-.licopt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1.5px solid var(--line,#ddd);border-radius:14px;cursor:pointer}
-.licopt:has(input:checked){border-color:var(--acc,#f60)}
-.licopt input{margin-top:4px}
-.licopt>span{display:grid;gap:2px}
 .libmeta{margin:-2px 0 8px}
 .lic-b{display:block;text-align:center;margin-top:8px}
 
 /* ===== หน้าซื้อภาพ ===== */
+/* เลือกสิทธิ์: การ์ด 2 ใบวางคู่กัน ซ่อนปุ่มกลมไว้ (ยังกดด้วยคีย์บอร์ดได้) แล้วโชว์เครื่องหมายถูกบนใบที่เลือก */
+.licpick{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.licpick legend{padding:0;margin-bottom:8px}
+.licpick>a{grid-column:1/-1;justify-self:start}
+.licopt{position:relative;display:flex;flex-direction:column;gap:6px;padding:14px 14px 16px;border:1.5px solid var(--hair);border-radius:18px;background:var(--card);cursor:pointer;transition:border-color .12s,background .12s}
+.licopt input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;margin:0;pointer-events:none}
+.licopt:hover{border-color:var(--mute)}
+.licopt:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:3px}
+.licopt:has(input:checked){border-color:var(--acc);background:color-mix(in srgb,var(--acc) 9%,var(--card))}
+.licopt::after{content:"";position:absolute;top:12px;right:12px;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--hair);box-sizing:border-box}
+.licopt:has(input:checked)::after{content:"✓";border:0;background:var(--acc);color:var(--acc-ink);font:700 12px/20px system-ui;text-align:center}
+.licname{font-weight:600;padding-right:26px;line-height:1.25}
+.licprice{font:800 22px/1 var(--disp);letter-spacing:-.01em}
+.licopt .lbl{font-size:12.5px;line-height:1.4}
+@media (max-width:340px){.licpick{grid-template-columns:minmax(0,1fr)}}
 dialog.buy-d{width:min(480px,94vw);padding:22px}
 .buyhero{display:grid;grid-template-columns:150px 1fr;gap:14px;align-items:center}
 .buyhero>canvas.prot{width:150px;height:150px;border-radius:16px;image-rendering:pixelated;box-shadow:0 14px 30px -16px #000a}
@@ -290,10 +300,6 @@ dialog.buy-d{width:min(480px,94vw);padding:22px}
 .gets{list-style:none;margin:2px 0;padding:12px 14px;display:grid;gap:6px;background:var(--soft);border-radius:16px;font-size:14px}
 .gets li{display:flex;gap:8px;align-items:flex-start}
 .gets li::before{content:"✓";flex:none;width:18px;height:18px;margin-top:2px;border-radius:50%;background:var(--acc);color:var(--acc-ink);font:700 11px/18px system-ui;text-align:center}
-.licopt{align-items:center}
-.licopt>span{flex:1}
-.licprice{font:800 18px/1 var(--disp);white-space:nowrap}
-.licopt:has(input:checked){background:color-mix(in srgb,var(--acc) 8%,transparent)}
 .launchchip{display:inline-block;padding:6px 10px;border-radius:999px;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--ink);font-size:13px}
 .launchchip:empty{display:none}
 .paywith{margin-top:2px}
