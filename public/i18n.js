@@ -182,7 +182,7 @@ const D = {
   'adm.themeTh': ['ธีม (ไทย)', 'Theme (Thai)'], 'adm.themeEn': ['ธีม (อังกฤษ)', 'Theme (English)'],
   'adm.reroll': ['สุ่มจานสีใหม่', 'New random palette'], 'adm.rerollOk': ['สุ่มจานสีใหม่แล้ว', 'New palette picked'],
   // แชท
-  'nav.chat': ['แชท', 'Chat'], 'chat.title': ['แชท', 'Chat'],
+  'nav.chat': ['แชท', 'Chat'], 'chat.title': ['แชท', 'Chat'], 'chat.open': ['เปิดแชท', 'Open chat'], 'chat.close': ['ปิดแชท', 'Close chat'],
   'chat.ph': ['พิมพ์ข้อความ…', 'Type a message…'], 'chat.send': ['ส่ง', 'Send'], 'chat.emoji': ['อิโมจิ', 'Emoji'], 'chat.gif': ['ส่ง GIF', 'Send a GIF'],
   'chat.login': ['เข้าสู่ระบบเพื่อร่วมแชท', 'Log in to join the chat'], 'chat.older': ['โหลดข้อความก่อนหน้า', 'Load earlier messages'],
   'chat.empty': ['ยังไม่มีข้อความ ทักทายคนแรกได้เลย 👋', 'No messages yet. Say hi first 👋'], 'chat.new': ['ข้อความใหม่ ↓', 'New messages ↓'],

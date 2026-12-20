@@ -366,3 +366,30 @@ dialog.buy-d{width:min(480px,94vw);padding:22px}
   .chat-compose{padding:8px}
 }
 .chat [hidden],#chatModD [hidden]{display:none!important}
+/* แชทข้างแคนวาส (หน้าแรก): จอกว้างเป็นคอลัมน์ขวาสุด จอแคบเป็นแผงที่เปิดจากปุ่มแชท */
+.chat-head .chat-live{margin-left:auto}
+.chat-close{display:none;min-width:40px;min-height:40px;padding:0;border:0;background:transparent;flex:none}
+.chat-fab{display:none}
+.pchat:empty{display:none}
+.pchat .chat{height:100%;min-height:0}
+@media(min-width:1240px){
+  .studio{grid-template-columns:64px minmax(0,1fr) 300px 320px}
+  .pchat{position:sticky;top:96px;height:calc(100vh - 112px);min-height:460px}
+  .pchat .chat-head h2{font-size:19px}
+}
+@media(max-width:1239px){
+  .pchat{position:fixed;z-index:40;right:16px;top:84px;bottom:16px;width:min(400px,calc(100vw - 32px));transform:translateX(calc(100% + 32px));visibility:hidden;transition:transform .25s ease,visibility .25s}
+  .pchat.open{transform:none;visibility:visible}
+  .pchat .chat{box-shadow:0 30px 70px -20px #0009}
+  .pchat .chat-close{display:inline-flex}
+  #v-paint.on .chat-fab{display:inline-flex;position:fixed;right:16px;bottom:16px;z-index:35;min-height:50px;border-radius:999px;padding:0 18px;background:var(--ink);color:var(--paper);border:0;box-shadow:0 12px 30px -10px #0008;font-weight:600}
+  #v-paint.on .chat-fab[aria-expanded="true"]{display:none}
+}
+@media(max-width:760px){
+  .pchat{left:0;right:0;top:auto;bottom:0;width:auto;height:min(78dvh,640px);transform:translateY(100%)}
+  .pchat .chat{border-radius:22px 22px 0 0;border-bottom:0}
+  #v-paint.on .chat-fab{right:12px;bottom:84px;min-height:46px;min-width:46px;padding:0 12px}
+  .chat-fab span{display:none}
+}
+.chat-fab b{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--acc);color:var(--acc-ink);font:700 12px/20px var(--disp);text-align:center}
+.chat-fab b[hidden]{display:none}
