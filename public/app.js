@@ -1493,11 +1493,11 @@ function openGif() {
   if (chatPanelKind === 'gif') return closePanel();
   closePanel(); chatPanelKind = 'gif'; $('chatGif').classList.add('on');
   $('chatPanel').innerHTML = (chatCfg.giphy
-    ? `<input id="gifQ" type="search" enterkeyhint="search" placeholder="${esc(t('chat.gifSearch'))}" aria-label="${esc(t('chat.gifSearch'))}"><div id="gifRes" class="gifs"></div><div class="gif-foot"><button type="button" class="link" id="gifUp">${t('chat.gifUpload')}</button><span class="lbl">Powered by GIPHY</span></div>`
+    ? `<input id="gifQ" type="search" enterkeyhint="search" placeholder="${esc(t('chat.gifSearch'))}" aria-label="${esc(t('chat.gifSearch'))}"><div id="gifRes" class="gifs"></div><div class="gif-foot"><button type="button" class="link" id="gifUp">${t('chat.gifUpload')}</button><a class="giphy-mark" href="https://giphy.com" target="_blank" rel="noopener">Powered by GIPHY</a></div>`
     : `<p class="lbl">${t('chat.gifUploadOnly')}</p><button type="button" id="gifUp">${t('chat.gifUpload')}</button>`);
   $('chatPanel').hidden = false;
   $('gifUp').onclick = () => $('chatFile').click();
-  if (chatCfg.giphy) { $('gifQ').oninput = () => { clearTimeout(gifTimer); gifTimer = setTimeout(searchGif, 350); }; searchGif(); }
+  if (chatCfg.giphy) { $('gifQ').oninput = () => { clearTimeout(gifTimer); gifTimer = setTimeout(searchGif, 600); }; searchGif(); }
 }
 async function searchGif() {
   const box = $('gifRes'); if (!box) return;

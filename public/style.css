@@ -345,6 +345,8 @@ dialog.buy-d{width:min(480px,94vw);padding:22px}
 .gifs button{display:block;width:100%;padding:0;border:0;margin:0 0 6px;min-height:0;border-radius:10px;overflow:hidden;background:var(--soft);break-inside:avoid}
 .gifs img{width:100%;height:auto;display:block}
 .gif-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px}
+/* GIPHY ให้แสดงคำว่า Powered By GIPHY ให้เห็นชัดทุกที่ที่ใช้การค้นหา */
+.giphy-mark{flex:none;background:#000;color:#fff;font:800 11px/1 var(--disp);letter-spacing:.06em;text-transform:uppercase;padding:7px 10px;border-radius:6px;text-decoration:none}
 .chat-compose{display:flex;align-items:flex-end;gap:6px;padding:10px 12px;border-top:1px solid var(--hair)}
 .chat-ic{min-width:44px;padding:0;border-radius:12px;flex:none}
 .chat-ic.gif{font:800 12px/1 var(--disp);letter-spacing:.04em}
