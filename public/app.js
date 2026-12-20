@@ -1017,7 +1017,6 @@ $('shopL').onclick = async e => {
     buyPrices = { personal: +b.dataset.price, commercial: +b.dataset.cprice };
     $('licPP').textContent = money(buyPrices.personal, +b.dataset.uprice); $('licCP').textContent = money(buyPrices.commercial, +b.dataset.ucprice);
     document.querySelector('input[name="lic"][value="personal"]').checked = true;
-    $('refundLink').href = '/terms#' + (I18N.lang === 'en' ? 'refund-en' : 'refund'); // นโยบายคืนเงินตามภาษา
     // เว็บภาษาอังกฤษแสดงแต่ราคาดอลลาร์ จึงจ่ายได้ทาง PayPal อย่างเดียว (บัตรและพร้อมเพย์เก็บเป็นบาท)
     $('mPP').hidden = !c.promptpay || usdMode(); $('mCard').hidden = !c.card || usdMode(); $('mPayPal').hidden = !c.paypal;
     // บอกผู้ซื้อว่าจ่ายผ่านใคร (Stripe มี Apple Pay / Google Pay ด้วย)
@@ -1028,6 +1027,7 @@ $('shopL').onclick = async e => {
     if (c.test?.promptpay) $('mPPDesc').textContent += ' · ' + t('pay.test');
     $('mPayPalDesc').textContent = t('pay.mPayPald') + (c.test?.paypal ? ' · ' + t('pay.test') : '');
     if (!c.promptpay && !c.card && !c.paypal) { toast(t('pay.none'), true); return; }
+    $('refundLink').href = '/terms#' + (I18N.lang === 'en' ? 'refund-en' : 'refund'); // นโยบายคืนเงินตามภาษา
     // ภาพที่จะซื้อ ภาพจำลองสินค้า 3 แบบ และราคาเปิดตัวที่นับถอยหลัง
     const cv = shopData[buyDay];
     $('buyHero').innerHTML = cv ? `${protImg(cv)}<div class="buyinfo"><span class="tag">DAY ${Number(cv.number)}</span><h4>${esc(themeOf(cv))}</h4>
