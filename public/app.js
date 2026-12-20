@@ -1405,7 +1405,7 @@ async function showChat() {
       chatCfg = cfg; chatLoaded = true;
       chatMutedUntil = d.me?.muted_until || null; chatAuthUI();
       $('chatOlder').hidden = !d.has_more;
-      addMsgs(d.messages); toBottom();
+      addMsgs(d.messages); fixDays(); toBottom();
     } catch (e) { toast(e.message, true); }
   } else {
     // เปลี่ยนภาษา/ล็อกอินใหม่: วาดข้อความเดิมใหม่ (ชื่อวัน เวลา ปุ่ม ⋯)
