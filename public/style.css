@@ -76,10 +76,10 @@ body.painter .painter-only,body.admin .painter-only,body.admin .admin-only,body.
 #cv{display:block;image-rendering:pixelated;cursor:crosshair;border-radius:4px}
 #ovImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;image-rendering:pixelated;display:none}
 #grid{position:absolute;inset:0;pointer-events:none;display:none;background-image:linear-gradient(to right,#0002 1px,transparent 1px),linear-gradient(to bottom,#0002 1px,transparent 1px)}
-.dock{display:flex;align-items:center;gap:10px;scrollbar-width:none;background:var(--card);border:1px solid var(--hair);border-radius:24px;padding:8px 10px;box-shadow:0 16px 40px -18px #0006;max-width:100%;overflow-x:auto}
+.dock{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 10px;scrollbar-width:none;background:var(--card);border:1px solid var(--hair);border-radius:24px;padding:8px 10px;box-shadow:0 16px 40px -18px #0006;max-width:100%;overflow-x:auto}
 .dock .sep{width:1px;height:32px;margin:0 2px}
-.pal{display:flex;gap:7px;padding:5px}
-.pal button{width:42px;height:42px;min-width:0;padding:0;border-radius:50%;border:2px solid color-mix(in srgb,var(--ink) 12%,transparent);transition:transform .15s}
+.pal{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:5px}
+.pal button{flex:none;width:34px;height:34px;aspect-ratio:1;min-width:0;min-height:0;padding:0;border-radius:7px;border:2px solid color-mix(in srgb,var(--ink) 12%,transparent);transition:transform .15s}
 .pal button:hover{transform:scale(1.06)}
 .pal button.on{transform:scale(1.12);box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--ink);border-color:transparent}
 .sizes{display:flex;gap:2px}
@@ -123,7 +123,7 @@ body.painter .painter-only,body.admin .painter-only,body.admin .admin-only,body.
   #stage{max-height:none;padding:14px}
   .dock{position:sticky;bottom:12px;z-index:5}
 }
-@media(max-width:520px){.pal button{width:34px;height:34px}.sizes button{width:34px;height:34px}.dock{gap:6px;padding:6px 8px}}
+@media(max-width:520px){.sizes button{width:34px;height:34px}.dock{gap:6px;padding:6px 8px}}
 
 /* ---------- หน้าอื่นๆ ---------- */
 .page{max-width:1400px;margin:auto;padding:26px 16px 60px}
@@ -244,10 +244,9 @@ footer.legal-links{padding:28px 16px 36px}
 #aseTok{font:13px/1.4 ui-monospace,Menlo,monospace}
 
 /* จานสีมากกว่า 10 สี: ทำวงสีให้เล็กลงเพื่อให้พอดีแถบล่าง */
-.pal[data-n="11"] button,.pal[data-n="12"] button,.pal[data-n="13"] button{width:36px;height:36px}
-.pal[data-n="14"] button,.pal[data-n="15"] button,.pal[data-n="16"] button{width:32px;height:32px}
-.pal[data-n="14"],.pal[data-n="15"],.pal[data-n="16"]{gap:5px}
-@media(max-width:520px){.pal[data-n] button{width:30px;height:30px}.pal{gap:4px}}
+/* ช่องสีเป็นสี่เหลี่ยมขนาดคงที่ (ไม่ถูกบีบเป็นวงรี) ที่ไม่พอจะขึ้นแถวใหม่ จอแคบแบ่งเป็น 2 แถวเท่าๆ กัน */
+.pal{max-width:calc(var(--cols,8) * 40px + 4px)}
+@media(max-width:520px){.pal button{width:30px;height:30px;border-radius:6px}.pal{gap:5px;max-width:calc(var(--cols,8) * 35px + 5px)}}
 /* จอแคบ: แถบเครื่องมืออยู่แถวเดียว เลื่อนซ้าย-ขวาได้ ไม่ตัดขึ้นบรรทัดใหม่ */
 @media(max-width:1060px){
   .rail{flex-wrap:nowrap;justify-content:safe center;overflow-x:auto;overflow-y:hidden;max-width:100%;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}

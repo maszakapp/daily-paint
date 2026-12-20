@@ -235,6 +235,8 @@ function palLinks(day) {
 function renderPal() {
   $('palExport').innerHTML = palLinks(canvas.day);
   $('pal').dataset.n = canvas.palette.length;
+  // สีเยอะ (เกิน 10): แบ่งเป็น 2 แถวเท่าๆ กันเสมอ จะได้ไม่มีแถวที่สองเหลือ 1–2 ช่อง
+  $('pal').style.setProperty('--cols', canvas.palette.length > 10 ? Math.ceil(canvas.palette.length / 2) : canvas.palette.length);
   $('pal').innerHTML = canvas.palette.map((h, i) => `<button role="radio" aria-checked="${i === color}" aria-label="${esc(t('paint.color', i + 1))}" title="${esc(t('paint.colorT', i + 1))}" data-c="${i}" class="${i === color ? 'on' : ''}" style="background:${esc(h)}"></button>`).join('');
 }
 function setColor(i) { color = i; renderPal(); if (tool !== 'brush') setTool('brush'); }
