@@ -99,6 +99,7 @@ body.painter .painter-only,body.admin .painter-only,body.admin .admin-only,body.
 .flip i{font:700 22px/1 var(--disp);color:var(--mute);font-style:normal;width:8px;text-align:center}
 .quota{display:grid;gap:6px}
 .qhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.qhead>span:first-child{flex:none}.qhead>.lbl{min-width:0;text-align:right}
 .qhead b{font:800 18px/1 var(--disp)}.qhead small{font:400 13px/1 var(--disp);color:var(--mute);margin-left:3px}
 .qbar{height:6px;border-radius:99px;background:var(--soft);overflow:hidden}
 .qbar i{display:block;height:100%;width:0;border-radius:inherit;background:var(--c,var(--acc));transition:width .3s}
@@ -333,7 +334,7 @@ dialog.buy-d{width:min(480px,94vw);padding:22px}
 .cmore{margin-left:auto;min-height:28px;min-width:34px;padding:0 6px;border:0;background:transparent;color:var(--mute);font-size:18px;line-height:1}
 .ctext{white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.45;margin-top:1px}
 .ctext.big{font-size:34px;line-height:1.2}
-.cgif{display:block;max-width:min(240px,100%);height:auto;border-radius:12px;margin-top:6px;background:var(--soft)}
+.cgif{display:block;max-width:min(240px,100%);max-height:220px;width:auto;height:auto;object-fit:contain;border-radius:12px;margin-top:6px;background:var(--soft)}
 .chat-new{align-self:center;margin:-48px 0 10px;z-index:2;min-height:36px;border-radius:999px;background:var(--ink);color:var(--paper);border:0;font-size:14px;box-shadow:0 6px 20px #0003}
 .chat-panel{border-top:1px solid var(--hair);padding:10px 12px;max-height:min(280px,38dvh);overflow-y:auto}
 .chat-panel>.lbl{margin:2px 2px 4px}
@@ -374,7 +375,10 @@ dialog.buy-d{width:min(480px,94vw);padding:22px}
 .pchat:empty{display:none}
 .pchat .chat{height:100%;min-height:0}
 @media(min-width:1240px){
-  .studio{grid-template-columns:64px minmax(0,1fr) 300px 320px}
+  /* แชทกว้างขึ้นตามจอ ช่องข้อมูลแคนวาสแคบลงเล็กน้อย ช่องพิมพ์จะได้ไม่ถูกบีบ */
+  .studio{grid-template-columns:64px minmax(0,1fr) clamp(260px,20vw,300px) clamp(330px,26vw,400px);gap:18px}
+  .info{padding:20px}
+  .info h1{font-size:clamp(28px,2.6vw,40px)}
   .pchat{position:sticky;top:96px;height:calc(100vh - 112px);min-height:460px}
   .pchat .chat-head h2{font-size:19px}
 }
