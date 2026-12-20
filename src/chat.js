@@ -10,7 +10,7 @@ import { q } from './db.js';
 import { requireAuth, optionalAuth, requireRole } from './auth.js';
 import { rateLimit, hit } from './security.js';
 import { hasProfanity, setCustomWords, customWords, cleanList } from './profanity.js';
-import { giphyEnabled, searchGifs, getGif } from './giphy.js';
+import { giphyEnabled, searchGifs, getGif, GiphyLimit } from './giphy.js';
 
 export const chat = express.Router();
 const wrap = fn => (req, res, next) => fn(req, res, next).catch(next);
@@ -93,12 +93,15 @@ chat.get('/chat/media/:id.webp', wrap(async (req, res) => {
 }));
 
 // ---------- ค้นหา GIF ----------
+const giphyFail = (res, e) => (e instanceof GiphyLimit
+  ? bad(res, 'ค้นหา GIF ครบโควตาของชั่วโมงนี้แล้ว ลองใหม่ภายหลัง หรืออัปโหลดไฟล์ GIF แทน', 503)
+  : bad(res, 'ค้นหา GIF ไม่สำเร็จ ลองใหม่อีกครั้ง', 502));
 chat.get('/chat/gifs', requireAuth, rateLimit({ name: 'gifsearch', max: 30, windowMs: 60e3, by: 'user' }), wrap(async (req, res) => {
   if (!giphyEnabled()) return bad(res, 'ยังไม่ได้เปิดการค้นหา GIF', 404);
   const term = String(req.query.q || '').trim().slice(0, 50);
   if (term && await isProfane(term)) return res.json({ gifs: [] });
   try { res.json({ gifs: await searchGifs(term, req.query.lang) }); }
-  catch (e) { console.error('giphy', e.message); bad(res, 'ค้นหา GIF ไม่สำเร็จ ลองใหม่อีกครั้ง', 502); }
+  catch (e) { console.error('giphy', e.message); giphyFail(res, e); }
 }));
 
 // ---------- ส่งข้อความ ----------
@@ -154,7 +157,7 @@ chat.post('/chat/messages', requireAuth, wrap(async (req, res) => {
   if (giphyId) {
     if (!giphyEnabled()) return bad(res, 'ยังไม่ได้เปิดการค้นหา GIF', 404);
     let g;
-    try { g = await getGif(giphyId); } catch (e) { console.error('giphy', e.message); return bad(res, 'ค้นหา GIF ไม่สำเร็จ ลองใหม่อีกครั้ง', 502); }
+    try { g = await getGif(giphyId); } catch (e) { console.error('giphy', e.message); return giphyFail(res, e); }
     if (!g) return bad(res, 'ใช้ GIF นี้ไม่ได้');
     gif = { src: 'giphy', id: g.id, url: g.url, w: g.w, h: g.h };
   } else if (upload) {

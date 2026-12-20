@@ -51,6 +51,7 @@ test('แชท', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, async t 
     const u = new URL(req.url, 'http://x'); seen.push(u);
     res.setHeader('Content-Type', 'application/json');
     if (u.searchParams.get('api_key') !== 'test-giphy') { res.statusCode = 401; return res.end('{}'); }
+    if (u.searchParams.get('q') === 'limit') { res.statusCode = 429; return res.end('{}'); }
     if (u.pathname === '/search' || u.pathname === '/trending') return res.end(JSON.stringify({ data: Object.values(gifs) }));
     const g = gifs[u.pathname.slice(1)];
     if (!g) { res.statusCode = 404; return res.end('{}'); }
@@ -224,15 +225,22 @@ test('แชท', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, async t 
       assert.equal((await call('/api/chat/config')).data.giphy, true);
       assert.equal((await call('/api/chat/gifs?q=cat')).status, 401);
       const s = await call('/api/chat/gifs?q=cat', { token: f.token });
-      assert.deepEqual(s.data.gifs.map(g => g.id), ['okgif1', 'rgif']); // ลิงก์ที่ไม่ใช่ของ GIPHY ถูกตัดทิ้ง
+      assert.deepEqual(s.data.gifs.map(g => g.id), ['okgif1']); // ระดับอื่นที่ไม่ใช่ G และลิงก์ที่ไม่ใช่ของ GIPHY ถูกตัดทิ้ง
       assert.equal(seen.at(-1).searchParams.get('rating'), 'g');
+      // คีย์ทดลองของ GIPHY ได้ชั่วโมงละ 100 ครั้ง: ค้นคำเดิมซ้ำ และส่ง GIF ที่เพิ่งค้นเจอ ไม่ถาม GIPHY ซ้ำ
+      const calls = seen.length;
+      await call('/api/chat/gifs?q=' + encodeURIComponent('  CAT '), { token: f.token });
       const ok = await send(f.token, { giphy_id: 'okgif1' });
+      assert.equal(seen.length, calls);
       assert.equal(ok.status, 200);
       assert.deepEqual(ok.data.message.gif, { src: 'giphy', id: 'okgif1', url: 'https://media1.giphy.com/media/okgif1/200w.webp', w: 200, h: 150 });
       assert.equal((await send(f.token, { giphy_id: 'rgif' })).status, 400);
       assert.equal((await send(f.token, { giphy_id: 'evil' })).status, 400);
       assert.equal((await send(f.token, { giphy_id: '../../x' })).status, 400);
       assert.deepEqual((await call('/api/chat/gifs?q=' + encodeURIComponent('ควย'), { token: f.token })).data.gifs, []);
+      const lim = await call('/api/chat/gifs?q=limit', { token: f.token });
+      assert.equal(lim.status, 503);
+      assert.match(lim.data.error, /ครบโควตา/);
       process.env.GIPHY_API_KEY = '';
     });
 

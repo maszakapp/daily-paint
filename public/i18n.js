@@ -226,7 +226,7 @@ const ERR = {
   'ส่งข้อความถี่เกินไป รอสักครู่แล้วลองใหม่': "You're sending messages too fast. Please wait a moment.", 'ส่งข้อความเดิมซ้ำ รอสักครู่': "You just sent that. Please wait a moment.",
   'คุณถูกปิดการส่งข้อความในแชทชั่วคราว': "You can't send messages in the chat right now", 'ส่งได้เฉพาะไฟล์ GIF': 'Only GIF files can be sent', 'ไฟล์ GIF ใหญ่เกินไป (สูงสุด 2 MB)': 'The GIF is too big (2 MB max)',
   'อัปโหลด GIF ได้ชั่วโมงละ 10 รูป': 'You can upload up to 10 GIFs an hour', 'ใช้ GIF นี้ไม่ได้': "This GIF can't be used", 'ค้นหา GIF ไม่สำเร็จ ลองใหม่อีกครั้ง': "GIF search didn't work. Please try again.",
-  'ยังไม่ได้เปิดการค้นหา GIF': 'GIF search is not turned on', 'ไม่พบข้อความ': 'Message not found', 'ปิดเสียงผู้ดูแลไม่ได้': "Admins can't be muted",
+  'ยังไม่ได้เปิดการค้นหา GIF': 'GIF search is not turned on', 'ค้นหา GIF ครบโควตาของชั่วโมงนี้แล้ว ลองใหม่ภายหลัง หรืออัปโหลดไฟล์ GIF แทน': 'GIF search has hit its limit for this hour. Try again later, or upload a GIF file instead.', 'ไม่พบข้อความ': 'Message not found', 'ปิดเสียงผู้ดูแลไม่ได้': "Admins can't be muted",
   'เซิร์ฟเวอร์ขัดข้อง ลองใหม่อีกครั้ง': 'Server error. Please try again.', 'เกิดข้อผิดพลาด': 'Something went wrong', 'ทำรายการถี่เกินไป รอสักครู่แล้วลองใหม่': 'Too many requests. Please wait a moment and try again.', 'ใส่รหัสผิดหลายครั้ง รอ 15 นาทีแล้วลองใหม่': 'Too many wrong passwords. Please wait 15 minutes and try again.',
 };
 
