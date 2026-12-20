@@ -1017,6 +1017,7 @@ $('shopL').onclick = async e => {
     buyPrices = { personal: +b.dataset.price, commercial: +b.dataset.cprice };
     $('licPP').textContent = money(buyPrices.personal, +b.dataset.uprice); $('licCP').textContent = money(buyPrices.commercial, +b.dataset.ucprice);
     document.querySelector('input[name="lic"][value="personal"]').checked = true;
+    $('refundLink').href = '/terms#' + (I18N.lang === 'en' ? 'refund-en' : 'refund'); // นโยบายคืนเงินตามภาษา
     // เว็บภาษาอังกฤษแสดงแต่ราคาดอลลาร์ จึงจ่ายได้ทาง PayPal อย่างเดียว (บัตรและพร้อมเพย์เก็บเป็นบาท)
     $('mPP').hidden = !c.promptpay || usdMode(); $('mCard').hidden = !c.card || usdMode(); $('mPayPal').hidden = !c.paypal;
     // บอกผู้ซื้อว่าจ่ายผ่านใคร (Stripe มี Apple Pay / Google Pay ด้วย)

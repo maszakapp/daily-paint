@@ -26,6 +26,11 @@ test('หน้า /privacy และ /terms', async () => {
     let terms = await (await fetch(base + '/terms')).text();
     assert.doesNotMatch(terms, /90%|<!--/);
     assert.match(terms, /เงินจากการขายภาพเข้าเว็บทั้งหมด/);
+    // นโยบายคืนเงิน (TH/EN): ไฟล์ดิจิทัลคืนไม่ได้ ยกเว้นไฟล์เสียหรือดาวน์โหลดไม่ได้ภายใน 7 วัน
+    assert.match(terms, /<h3 id="refund">นโยบายคืนเงิน<\/h3>/);
+    assert.match(terms, /<h3 id="refund-en">Refund policy<\/h3>/);
+    assert.match(terms, /ไฟล์เสีย เปิดไม่ได้ หรือดาวน์โหลดไม่ได้/);
+    assert.match(terms, /broken, won't open or can't be downloaded/);
     assert.match(terms, /all money from picture sales goes to the site/);
     assert.doesNotMatch(terms, /แบ่งรายได้ให้คุณตามข้อ 5|sharing the revenue with you/);
     assert.match(terms, /ตอนนี้เว็บไม่ได้แบ่งรายได้จากการขายให้นักวาด/);
@@ -47,6 +52,9 @@ test('หน้า /privacy และ /terms', async () => {
     const home = await (await fetch(base + '/')).text();
     assert.match(home, /href="\/privacy"/);
     assert.match(home, /href="\/terms"/);
+    // หน้าจ่ายเงินแสดงนโยบายคืนเงินเหนือปุ่มจ่าย พร้อมลิงก์ไปหัวข้อในข้อกำหนด
+    assert.match(home, /id="refundLink" href="\/terms#refund"/);
+    assert.ok(home.indexOf('data-i18n="pay.refund"') < home.indexOf('id="mPayPal"'));
   } finally {
     server.close();
     await pool.end();
