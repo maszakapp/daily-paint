@@ -488,8 +488,9 @@ api.post('/canvases/:day/buy', requireAuth, rateLimit({ name: 'buy', max: 10, wi
   if (!saleOpen(cv)) return bad(res, 'ภาพนี้ไม่ได้เปิดขายแล้ว', 409);
   // ราคามาจากฐานข้อมูลเสมอ ไม่รับจากหน้าเว็บ
   const amount = licence === 'commercial' ? commercialPrice(cv) : priceNow(cv);
-  // ดอลลาร์ได้เฉพาะ PayPal (บัตรและพร้อมเพย์เก็บเป็นบาท)
-  const currency = req.body?.currency === 'USD' && method === 'paypal' ? 'USD' : 'THB';
+  // ดอลลาร์ได้ทาง PayPal และบัตรผ่าน Stripe (บัตรผ่าน Omise และพร้อมเพย์เก็บเป็นบาท)
+  const usdOk = method === 'paypal' || (method === 'card' && gateway === 'stripe');
+  const currency = req.body?.currency === 'USD' && usdOk ? 'USD' : 'THB';
   const minor = currency === 'USD' ? usdCents(amount) : null;
   const order = (await q(
     `INSERT INTO orders (day, buyer_id, amount_satang, provider, gateway, test_mode, licence, currency, amount_minor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
@@ -505,7 +506,7 @@ api.post('/canvases/:day/buy', requireAuth, rateLimit({ name: 'buy', max: 10, wi
     let s;
     try { s = await createStripeSession(order, method, config.publicUrl); } catch (e) { return failed(e); }
     await q(`UPDATE orders SET stripe_session_id=$2 WHERE id=$1`, [order.id, s.sessionId]);
-    return res.json({ order_id: order.id, amount_satang: order.amount_satang, checkout_url: s.url });
+    return res.json({ order_id: order.id, amount_satang: order.amount_satang, currency: order.currency, amount_minor: order.amount_minor, checkout_url: s.url });
   }
 
   if (method === 'paypal') {

@@ -169,6 +169,46 @@ test('Stripe Checkout', { skip: !DB && 'ไม่มี TEST_DATABASE_URL' }, as
       assert.equal((await pool.query(`SELECT refunded_satang FROM orders WHERE id=$1`, [cardOrder])).rows[0].refunded_satang, price);
     });
 
+    await t.test('บัตรผ่าน Stripe เป็นดอลลาร์ (เว็บภาษาอังกฤษ): ยอดเซ็นต์ตรงราคา ค่าธรรมเนียมและคืนเงินเทียบเป็นบาท', async () => {
+      const { usdCents } = await import('../src/currency.js');
+      const cents = usdCents(price);
+      const r = await call(`/api/canvases/${day}/buy`, { method: 'POST', token: buyer.token, body: { method: 'card', currency: 'USD' } });
+      assert.equal(r.status, 200);
+      assert.deepEqual([r.data.currency, r.data.amount_minor], ['USD', cents]);
+      const f = created.at(-1).form;
+      assert.deepEqual([f.get('line_items[0][price_data][currency]'), +f.get('line_items[0][price_data][unit_amount]'), f.get('payment_method_types[0]')], ['usd', cents, 'card']);
+      const id = r.data.order_id;
+      const s = await sessionOf(id);
+      // จ่ายยอดดอลลาร์ผิด → ไม่นับ
+      pay(s, { amount: cents - 1 });
+      await call(`/api/payments/stripe/return?order=${id}&session_id=${s.id}`);
+      assert.equal(await status(id), 'pending');
+      // จ่ายถูก: Stripe แปลงเป็นบาทเข้าบัญชี (ยอด 8466 สตางค์ ค่าธรรมเนียม 1572)
+      pay(s);
+      s.bt = { currency: 'thb', amount: 8466, fee: 1572, net: 8466 - 1572 };
+      await call(`/api/payments/stripe/return?order=${id}&session_id=${s.id}`);
+      const fee = Math.round(price * 1572 / 8466);
+      let o = (await pool.query(`SELECT status, currency, amount_minor, fee_satang, net_satang FROM orders WHERE id=$1`, [id])).rows[0];
+      assert.deepEqual([o.status, o.currency, o.amount_minor, o.fee_satang, o.net_satang], ['paid', 'USD', cents, fee, price - fee]);
+      // คืนเงินครึ่งหนึ่ง (เป็นเซ็นต์) → หักเป็นสตางค์ตามสัดส่วน
+      s.charge.amount_refunded = Math.floor(cents / 2);
+      await hook({ id: 'evt_usd_r', object: 'event', type: 'charge.refunded', data: { object: { id: s.charge.id, payment_intent: s.pi.id } } });
+      o = (await pool.query(`SELECT refunded_satang FROM orders WHERE id=$1`, [id])).rows[0];
+      assert.equal(o.refunded_satang, Math.round(Math.floor(cents / 2) * price / cents));
+    });
+
+    await t.test('ขอดอลลาร์กับพร้อมเพย์ → เก็บเป็นบาท', async () => {
+      // พร้อมเพย์ผ่าน Omise (Omise จำลองตอบผิดพลาด แต่ออเดอร์ถูกสร้างก่อนแล้ว)
+      await call(`/api/canvases/${day}/buy`, { method: 'POST', token: buyer.token, body: { method: 'promptpay', currency: 'USD' } });
+      const o1 = (await pool.query(`SELECT currency, gateway FROM orders ORDER BY created_at DESC LIMIT 1`)).rows[0];
+      assert.deepEqual([o1.currency, o1.gateway], ['THB', 'omise']);
+      config.promptpayProvider = 'stripe';
+      const r2 = await call(`/api/canvases/${day}/buy`, { method: 'POST', token: buyer.token, body: { method: 'promptpay', currency: 'USD' } });
+      assert.equal(r2.status, 200);
+      assert.deepEqual([created.at(-1).form.get('line_items[0][price_data][currency]'), created.at(-1).form.get('payment_method_types[0]')], ['thb', 'promptpay']);
+      config.promptpayProvider = 'omise';
+    });
+
     await t.test('ยอดจาก Stripe ไม่ตรงกับราคา → ไม่นับว่าจ่ายแล้ว; session หมดอายุ → ออเดอร์หมดอายุ', async () => {
       const r = await buy('card');
       const s = await sessionOf(r.data.order_id);
