@@ -7,6 +7,7 @@ import { config } from './config.js';
 import { api, webhook } from './routes.js';
 import { securityHeaders } from './security.js';
 import { googleAuth } from './google.js';
+import { chat } from './chat.js';
 
 export function createApp() {
   const app = express();
@@ -27,6 +28,7 @@ export function createApp() {
   });
   app.use(express.json({ limit: '3mb' }));
   app.use(googleAuth);
+  app.use('/api', chat);
   app.use('/api', api);
 
   // สคริปต์ Aseprite (ใส่ที่อยู่เซิร์ฟเวอร์ให้อัตโนมัติ)
