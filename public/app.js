@@ -1030,7 +1030,7 @@ $('shopL').onclick = async e => {
     // ภาพที่จะซื้อ ภาพจำลองสินค้า 3 แบบ และราคาเปิดตัวที่นับถอยหลัง
     const cv = shopData[buyDay];
     $('buyHero').innerHTML = cv ? `${protImg(cv)}<div class="buyinfo"><span class="tag">DAY ${Number(cv.number)}</span><h4>${esc(themeOf(cv))}</h4>
-      <div class="buymini">${['mug', 'tee', 'poster'].map(m => `<canvas class="prot mock" width="160" height="160" data-day="${esc(cv.day)}" data-mock="${m}" role="img" aria-label="${esc(t('mock.' + m))}"></canvas>`).join('')}</div></div>` : '';
+      <div class="buymini">${['mug', 'tee', 'poster'].map(m => `<canvas class="prot mock" width="240" height="240" data-day="${esc(cv.day)}" data-mock="${m}" role="img" aria-label="${esc(t('mock.' + m))}"></canvas>`).join('')}</div></div>` : '';
     $('buyLaunch').innerHTML = cv ? launchTag(cv) : '';
     $('buyLaunch').firstElementChild?.classList.add('launchchip');
     drawProtected($('buyHero'));
