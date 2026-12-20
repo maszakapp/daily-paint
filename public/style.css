@@ -308,5 +308,7 @@ dialog.buy-d{width:min(480px,94vw);padding:22px}
 .paym.pp .lbl{color:#3b3b3b}
 .ppmark{font:italic 800 22px/1 system-ui,sans-serif;letter-spacing:-.02em}
 .ppmark i:first-child{color:#003087}.ppmark i:last-child{color:#009cde}
+.refundnote{margin:4px 0 0;padding:10px 12px;border:1px solid var(--hair);border-radius:12px;background:var(--soft);font-size:13px;line-height:1.45}
+.refundnote a{color:var(--ink)}
 .secure{display:flex;gap:6px;align-items:center;justify-content:center;margin:2px 0 0;text-align:center}
 @media (max-width:420px){.buyhero{grid-template-columns:112px 1fr}.buyhero>canvas.prot{width:112px;height:112px}.buymini canvas{width:44px;height:44px}}

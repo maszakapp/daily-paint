@@ -119,6 +119,8 @@ const D = {
   'pay.get1': ['ไฟล์ PNG ขนาด 2048×2048 พร้อมเลขฉบับ', '2048×2048 PNG file with an edition number'],
   'pay.get2': ['ดาวน์โหลดได้ทันทีในคลังภาพของฉัน', 'Download it right away from My library'],
   'pay.with': ['จ่ายด้วย', 'Pay with'],
+  'pay.refund': ['ไฟล์ดิจิทัลคืนเงินไม่ได้หลังซื้อ ยกเว้นไฟล์เสียหรือดาวน์โหลดไม่ได้ แจ้งเราภายใน 7 วัน เราจะส่งไฟล์ใหม่หรือคืนเงินเต็มจำนวน', "Digital files can't be refunded once bought, unless the file is broken or won't download. Tell us within 7 days and we'll send a working file or refund you in full."],
+  'pay.refundMore': ['นโยบายคืนเงิน', 'Refund policy'],
   'pay.secure': ['การจ่ายเงินทำผ่าน PayPal หรือผู้ให้บริการชำระเงิน เราไม่เห็นข้อมูลบัตรของคุณ', 'Payment is handled by PayPal or the payment provider. We never see your card details.'],
   'pay.digital': ['คุณจะได้ไฟล์ภาพ PNG เท่านั้น ไม่มีสินค้าจริงจัดส่ง', 'You get a PNG image file only. No physical product is shipped.'],
   'mock.drag': ['ลากเพื่อหมุนดู ภาพบนสินค้าเป็นภาพตัวอย่างขนาดเล็ก', 'Drag to turn it around. The picture on the product is a small preview.'],

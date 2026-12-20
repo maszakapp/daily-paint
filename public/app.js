@@ -1027,6 +1027,7 @@ $('shopL').onclick = async e => {
     if (c.test?.promptpay) $('mPPDesc').textContent += ' · ' + t('pay.test');
     $('mPayPalDesc').textContent = t('pay.mPayPald') + (c.test?.paypal ? ' · ' + t('pay.test') : '');
     if (!c.promptpay && !c.card && !c.paypal) { toast(t('pay.none'), true); return; }
+    $('refundLink').href = '/terms#' + (I18N.lang === 'en' ? 'refund-en' : 'refund'); // นโยบายคืนเงินตามภาษา
     // ภาพที่จะซื้อ ภาพจำลองสินค้า 3 แบบ และราคาเปิดตัวที่นับถอยหลัง
     const cv = shopData[buyDay];
     $('buyHero').innerHTML = cv ? `${protImg(cv)}<div class="buyinfo"><span class="tag">DAY ${Number(cv.number)}</span><h4>${esc(themeOf(cv))}</h4>
