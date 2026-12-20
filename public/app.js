@@ -1317,28 +1317,26 @@ let chatMsgs = new Map(), chatLast = 0, chatFirst = 0, chatLoaded = false, chatE
 let chatCfg = { giphy: false, max_len: 500 }, chatMutedUntil = null, chatPanelKind = null, chatBusy = false, chatModMsg = null;
 const curRoute = () => location.hash.slice(1) || 'paint';
 const chatOpen = () => curRoute() === 'chat' || curRoute() === 'paint';
-// หน้าแรก: จอกว้างแชทอยู่ข้างแคนวาสเสมอ จอแคบเป็นแผงที่เปิด/ปิดได้ (ปิดอยู่ = นับข้อความใหม่ไว้ที่ปุ่ม)
-const chatDrawer = matchMedia('(max-width: 1239px)');
-const drawerMode = () => curRoute() === 'paint' && chatDrawer.matches;
-const chatSeen = () => !drawerMode() || $('pchat').classList.contains('open');
+// หน้าแรก: จอกว้างแชทอยู่ข้างแคนวาส จอแคบแชทอยู่ต่อจากช่องข้อมูลแคนวาส
+// ถ้าแชทยังไม่อยู่ในจอ ปุ่มแชทลอยจะนับข้อความใหม่ไว้ และกดแล้วเลื่อนไปที่แชท
+const chatNarrow = matchMedia('(max-width: 1239px)');
+let chatInView = false;
+const chatSeen = () => curRoute() !== 'paint' || !chatNarrow.matches || chatInView;
 let chatUnread = 0;
 function setBadge() { $('chatBadge').hidden = !chatUnread; $('chatBadge').textContent = chatUnread > 99 ? '99+' : String(chatUnread); }
 function moveChat(name) {
   const card = document.querySelector('.chat'), home = name === 'paint' ? $('pchat') : $('v-chat');
   if (card.parentElement !== home) home.appendChild(card);
 }
-function openChat() {
-  $('pchat').classList.add('open'); $('chatFab').setAttribute('aria-expanded', 'true');
-  chatUnread = 0; setBadge(); toBottom();
+if ('IntersectionObserver' in window) {
+  new IntersectionObserver(([e]) => {
+    chatInView = e.isIntersecting;
+    $('chatFab').classList.toggle('seen', chatInView);
+    if (chatInView && chatUnread) { chatUnread = 0; setBadge(); }
+  }, { threshold: 0.25 }).observe($('pchat'));
 }
-function closeChat() {
-  if (!$('pchat').classList.contains('open')) return;
-  closePanel();
-  $('pchat').classList.remove('open'); $('chatFab').setAttribute('aria-expanded', 'false');
-}
-$('chatFab').onclick = openChat;
-$('chatClose').onclick = () => { closeChat(); $('chatFab').focus(); };
-addEventListener('keydown', e => { if (e.key === 'Escape' && $('pchat').classList.contains('open') && !$('chatModD').open) closeChat(); });
+function closeChat() { closePanel(); }
+$('chatFab').onclick = () => { $('pchat').scrollIntoView({ behavior: 'smooth', block: 'start' }); toBottom(); chatUnread = 0; setBadge(); };
 const nearBottom = () => { const l = $('chatList'); return l.scrollHeight - l.scrollTop - l.clientHeight < 80; };
 const toBottom = () => { const l = $('chatList'); l.scrollTop = l.scrollHeight; $('chatNew').hidden = true; };
 const emojiOnly = s => /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\uFE0F|\u200D|\s)+$/u.test(s) && [...s.matchAll(/\p{Extended_Pictographic}/gu)].length <= 6;
