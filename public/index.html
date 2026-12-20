@@ -16,6 +16,7 @@
     <nav class="seg">
       <a href="#paint" data-r="paint" data-i18n="nav.paint">วาด</a>
       <a href="#shop" data-r="shop" data-i18n="nav.shop">ร้านภาพ</a>
+      <a href="#chat" data-r="chat" data-i18n="nav.chat">แชท</a>
       <a href="#library" data-r="library" data-i18n="nav.library">คลังภาพของฉัน</a>
       <a href="#earnings" data-r="earnings" class="painter-only" data-i18n="nav.earnings">รายได้</a>
       <a href="#admin" data-r="admin" class="admin-only" data-i18n="nav.admin">ผู้ดูแล</a>
@@ -121,6 +122,33 @@
   <div id="shopL" class="gal"></div>
 </section>
 
+<!-- ============ แชท ============ -->
+<section id="v-chat" class="view page chat-page">
+  <div class="chat card">
+    <div class="chat-head">
+      <h2 data-i18n="chat.title">แชท</h2>
+      <span id="chatLive" class="lbl chat-live"></span>
+    </div>
+    <div id="chatList" class="chat-list" role="log" aria-live="polite" data-i18n-aria="chat.title">
+      <button type="button" id="chatOlder" class="link chat-older" hidden data-i18n="chat.older">โหลดข้อความก่อนหน้า</button>
+      <p id="chatEmpty" class="lbl chat-empty" hidden data-i18n="chat.empty">ยังไม่มีข้อความ ทักทายคนแรกได้เลย 👋</p>
+      <div id="chatMsgs"></div>
+    </div>
+    <button type="button" id="chatNew" class="chat-new" hidden data-i18n="chat.new">ข้อความใหม่ ↓</button>
+    <div id="chatPanel" class="chat-panel" hidden></div>
+    <p id="chatMuted" class="lbl chat-muted" hidden></p>
+    <form id="chatF" class="chat-compose" hidden>
+      <button type="button" id="chatEmoji" class="chat-ic" data-i18n-title="chat.emoji" data-i18n-aria="chat.emoji"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.3 2 3.5 2 3.5-2 3.5-2"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="2.6"/></svg></button>
+      <button type="button" id="chatGif" class="chat-ic gif" data-i18n-title="chat.gif" data-i18n-aria="chat.gif">GIF</button>
+      <textarea id="chatIn" rows="1" maxlength="500" enterkeyhint="send" autocomplete="off" data-i18n-ph="chat.ph" data-i18n-aria="chat.ph"></textarea>
+      <button id="chatSend" class="chat-send" data-i18n-title="chat.send" data-i18n-aria="chat.send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-6 16-3-7z"/><path d="m11 13 9-9"/></svg></button>
+    </form>
+    <button type="button" id="chatLogin" class="cta" hidden data-i18n="chat.login">เข้าสู่ระบบเพื่อร่วมแชท</button>
+    <p class="lbl chat-rules" data-i18n="chat.rules">คุยกันสุภาพ ข้อความที่มีคำหยาบส่งไม่ได้ ผู้ดูแลลบข้อความและปิดการส่งข้อความของคนที่ก่อกวนได้</p>
+    <input type="file" id="chatFile" accept="image/gif,image/webp" hidden>
+  </div>
+</section>
+
 <!-- ============ คลังภาพ ============ -->
 <section id="v-library" class="view page">
   <h2 class="big-h" data-i18n="lib.title">คลังภาพของฉัน</h2>
@@ -220,6 +248,16 @@
   </div>
   <div class="card" style="margin-top:20px"><h3 data-i18n="guest.admTitle">เลเยอร์แขกของแคนวาสนี้</h3><p class="mute" data-i18n="guest.admHint">ภาพที่คนนอกทีมวาดเล่น ไม่อยู่ในภาพที่ขาย ล้างได้ทั้งหมดหรือทีละคน</p>
     <ul id="admGuest" class="list"></ul><button type="button" id="admGuestAll" class="danger" data-i18n="guest.clearAll">ล้างเลเยอร์แขกทั้งหมด</button></div>
+  <div class="card" style="margin-top:20px"><h3 data-i18n="chat.admTitle">แชท</h3>
+    <p class="mute" data-i18n="chat.admHint">ลบข้อความหรือปิดการส่งข้อความได้จากปุ่ม ⋯ ข้างข้อความในหน้าแชท</p>
+    <h3 data-i18n="chat.admMuted">คนที่ถูกปิดการส่งข้อความ</h3><ul id="admMuted" class="list"></ul>
+    <form id="wordsF" class="stack-f" style="margin-top:16px">
+      <label><span data-i18n="chat.admBlock">คำที่ห้ามเพิ่มเติม (บรรทัดละคำ)</span><textarea id="wBlock" rows="4"></textarea></label>
+      <label><span data-i18n="chat.admAllow">คำยกเว้น: คำปกติที่ถูกกรองผิด (บรรทัดละคำ)</span><textarea id="wAllow" rows="3"></textarea></label>
+      <p class="mute" data-i18n="chat.admWordsHint">มีรายการคำหยาบไทยและอังกฤษในระบบอยู่แล้ว ใส่เฉพาะคำที่อยากเพิ่ม คำอังกฤษที่เพิ่มจะกรองเฉพาะเมื่อเป็นคำเดี่ยว</p>
+      <button data-i18n="save">บันทึก</button>
+    </form>
+  </div>
   <div class="card" style="margin-top:20px"><h3 data-i18n="adm.payouts">คำขอถอนเงิน</h3><p class="mute" data-i18n="adm.payHint">โอนผ่าน PromptPay ให้เรียบร้อยก่อน แล้วค่อยกด “โอนแล้ว”</p><ul id="pays" class="list"></ul></div>
 </section>
 
@@ -318,6 +356,20 @@
       </label>
       <span id="replayPct" class="lbl">0%</span>
     </div>
+  </div>
+</dialog>
+
+<dialog id="chatModD" aria-labelledby="cmT">
+  <div class="stack-f">
+    <h3 id="cmT"></h3>
+    <p id="cmBody" class="mute cm-body"></p>
+    <button type="button" id="cmDel" class="danger" data-i18n="chat.del">ลบข้อความนี้</button>
+    <div id="cmAdm" class="stack-f">
+      <span class="lbl" data-i18n="chat.muteFor">ปิดการส่งข้อความของคนนี้</span>
+      <div class="cm-mute"><button type="button" data-m="10" data-i18n="chat.m10">10 นาที</button><button type="button" data-m="60" data-i18n="chat.m60">1 ชั่วโมง</button><button type="button" data-m="1440" data-i18n="chat.m1d">1 วัน</button><button type="button" data-m="-1" data-i18n="chat.mForever">ถาวร</button></div>
+      <label class="cm-purge"><input type="checkbox" id="cmPurge"> <span data-i18n="chat.purge">ลบข้อความทั้งหมดของคนนี้ด้วย</span></label>
+    </div>
+    <button type="button" autofocus data-close data-i18n="close">ปิด</button>
   </div>
 </dialog>
 

@@ -11,13 +11,14 @@
     <li><b>การซื้อ:</b> คำสั่งซื้อ (ภาพของวันไหน ยอดเงิน ช่องทางจ่าย สถานะ เลขรายการของ Omise หรือ PayPal ค่าธรรมเนียมที่ผู้ให้บริการหัก เลขฉบับ เวลาที่จ่าย และยอดที่คืนเงิน)</li>
     <li><b>การจ่ายเงิน:</b> PromptPay และบัตรจ่ายผ่าน Omise หรือ Stripe (แล้วแต่ที่เว็บเปิดใช้) ส่วน PayPal จ่ายที่เว็บของ PayPal ถ้าจ่ายผ่าน Stripe คุณกรอกข้อมูลที่หน้าจ่ายของ Stripe เอง เลขบัตรที่คุณกรอกส่งตรงไปที่ Omise ผ่านฟอร์มของ Omise เว็บนี้ได้แค่รหัสอ้างอิง (token) จึงไม่เห็นและไม่เก็บเลขบัตร วันหมดอายุ รหัสหลังบัตร หรือเลขบัญชีธนาคารของคุณ ข้อมูลบัญชี PayPal ของคุณ (เช่น ชื่อและอีเมลของ PayPal) เราไม่เก็บ</li>
 <!--share-->    <li><b>นักวาด:</b> เบอร์โทรหรือเลขบัตรประชาชนที่ใช้เป็น PromptPay สำหรับรับเงิน ประวัติรายได้ และคำขอถอนเงิน (คำขอถอนเงินเก็บเลข PromptPay ณ ตอนที่ขอไว้ด้วย)</li><!--/share-->
+    <li><b>แชท:</b> ข้อความและ GIF ที่คุณส่ง เวลาที่ส่ง และบัญชีที่ส่ง ข้อความที่ลบแล้วไม่แสดงต่อใครอีก แต่ตัวข้อความยังเก็บในฐานข้อมูลให้ผู้ดูแลตรวจสอบได้ ส่วนไฟล์ GIF ที่อัปโหลดลบทันทีเมื่อลบข้อความ</li>
     <li><b>รหัสเชื่อม Aseprite:</b> เก็บเฉพาะค่า hash ของรหัสและเวลาที่ใช้ล่าสุด ตัวรหัสจริงอยู่ในสคริปต์บนเครื่องของคุณ</li>
     <li><b>ข้อมูลทางเทคนิค:</b> เซิร์ฟเวอร์ใช้ IP address นับความถี่การใช้งานเพื่อกันการเดารหัสและการโจมตี โดยเก็บไว้ในหน่วยความจำชั่วคราวและไม่บันทึกลงฐานข้อมูล ผู้ให้บริการโฮสต์อาจบันทึกล็อกการเข้าถึงตามระบบของเขา</li>
   </ul>
 
   <h2>2. สิ่งที่เก็บในเบราว์เซอร์ของคุณ</h2>
   <ul>
-    <li><b>localStorage:</b> <code>token</code> สำหรับจำว่าคุณล็อกอินอยู่ และ <code>lang</code> สำหรับจำภาษาที่เลือก</li>
+    <li><b>localStorage:</b> <code>token</code> สำหรับจำว่าคุณล็อกอินอยู่ และ <code>lang</code> สำหรับจำภาษาที่เลือก และ <code>chatEmoji</code> สำหรับจำอิโมจิที่ใช้ล่าสุดในแชท</li>
     <li><b>คุกกี้:</b> <code>dp_google</code> ใช้เฉพาะระหว่างเข้าสู่ระบบด้วย Google และหมดอายุภายใน 10 นาที</li>
     <li>เว็บนี้ไม่มีคุกกี้โฆษณา ไม่มีตัววัดสถิติ และไม่มีตัวติดตามจากบริษัทอื่น</li>
   </ul>
@@ -27,7 +28,7 @@
 
   <h2>4. ใครเห็นข้อมูลอะไร</h2>
   <ul>
-    <li><b>ทุกคน:</b> ชื่อที่แสดง รูปโปรไฟล์ พิกเซลที่คุณวาด และจำนวนหรือสัดส่วนพิกเซลของคุณ บนแคนวาสและหน้าร้าน</li>
+    <li><b>ทุกคน:</b> ชื่อที่แสดง รูปโปรไฟล์ พิกเซลที่คุณวาด และจำนวนหรือสัดส่วนพิกเซลของคุณ บนแคนวาสและหน้าร้าน รวมถึงข้อความและ GIF ที่คุณส่งในแชท (คนที่ไม่ได้ล็อกอินก็อ่านแชทได้)</li>
     <li><b>ผู้ดูแลเว็บ:</b> เห็นอีเมลของทุกบัญชี <!--share-->และเห็นเลข PromptPay ในคำขอถอนเงินเพื่อโอนเงินให้<!--/share--></li>
     <li>อีเมลและเลข PromptPay ไม่แสดงต่อสาธารณะ</li>
   </ul>
@@ -38,6 +39,7 @@
     <li><b>Stripe:</b> รับยอดเงิน เลขคำสั่งซื้อ และวันที่ของภาพ เมื่อคุณจ่ายผ่านหน้าจ่ายของ Stripe (บัตร, PromptPay, Apple Pay หรือ Google Pay) ข้อมูลที่คุณกรอกที่หน้านั้น เช่น อีเมลและข้อมูลบัตร อยู่ภายใต้นโยบายของ Stripe เราเก็บแค่เลขรายการของ Stripe</li>
     <li><b>PayPal:</b> รับยอดเงิน เลขคำสั่งซื้อ และวันที่ของภาพ เมื่อคุณเลือกจ่ายด้วย PayPal การจ่ายและข้อมูลบัญชีของคุณอยู่ภายใต้นโยบายของ PayPal</li>
     <li><b>Google:</b> เฉพาะเมื่อคุณกดเข้าสู่ระบบด้วย Google และฟอนต์ของเว็บโหลดจาก Google Fonts ซึ่งทำให้ Google เห็น IP address ของคุณ</li>
+    <li><b>GIPHY:</b> เฉพาะเมื่อเว็บเปิดการค้นหา GIF คำที่คุณค้นส่งผ่านเซิร์ฟเวอร์ของเราไปที่ GIPHY (GIPHY ไม่เห็นบัญชีของคุณ) และ GIF จาก GIPHY ในแชทโหลดจากเซิร์ฟเวอร์ของ GIPHY ซึ่งทำให้ GIPHY เห็น IP address ของคนที่เปิดแชท</li>
     <li><b>Railway:</b> ผู้ให้บริการเซิร์ฟเวอร์และฐานข้อมูลของเว็บ</li>
   </ul>
 
@@ -64,13 +66,14 @@
     <li><b>Purchases:</b> orders (which day's picture, amount, payment method, status, Omise or PayPal payment ID, the fee the provider deducted, edition number, payment time and any refunded amount).</li>
     <li><b>Payments:</b> PromptPay and cards are processed by Omise or Stripe (whichever the site has turned on); PayPal payments happen on PayPal's site. If you pay through Stripe, you enter your details on Stripe's own checkout page. Card details you enter go straight to Omise through Omise's own form, and this site only receives a reference token, so it never sees or stores your card number, expiry date, security code or bank account. We do not store your PayPal account details (such as your PayPal name or email).</li>
 <!--share-->    <li><b>Painters:</b> the phone or national ID number you use as PromptPay to receive money, your earnings history and payout requests (each request keeps the PromptPay number used at the time).</li><!--/share-->
+    <li><b>Chat:</b> the messages and GIFs you send, when you sent them and from which account. Deleted messages are no longer shown to anyone, but the text stays in the database so admins can review it. Uploaded GIF files are removed as soon as their message is deleted.</li>
     <li><b>Aseprite connect codes:</b> only a hash of the code and when it was last used. The code itself stays in the script on your computer.</li>
     <li><b>Technical data:</b> the server uses your IP address to count requests and block password guessing and attacks. This is kept briefly in server memory and is not written to the database. Our hosting provider may keep access logs under its own systems.</li>
   </ul>
 
   <h2>2. What is kept in your browser</h2>
   <ul>
-    <li><b>localStorage:</b> <code>token</code> to keep you signed in, and <code>lang</code> to remember your language.</li>
+    <li><b>localStorage:</b> <code>token</code> to keep you signed in, <code>lang</code> to remember your language, and <code>chatEmoji</code> to remember the emoji you used recently in the chat.</li>
     <li><b>Cookie:</b> <code>dp_google</code>, used only during Google sign-in and expiring within 10 minutes.</li>
     <li>There are no advertising cookies, analytics or third-party trackers.</li>
   </ul>
@@ -80,7 +83,7 @@
 
   <h2>4. Who can see what</h2>
   <ul>
-    <li><b>Everyone:</b> your display name, profile picture, the pixels you paint and your pixel count or share, on the canvas and in the shop.</li>
+    <li><b>Everyone:</b> your display name, profile picture, the pixels you paint and your pixel count or share, on the canvas and in the shop, plus the messages and GIFs you send in the chat (people who are not logged in can read the chat too).</li>
     <li><b>Site admins:</b> every account's email<!--share-->, and the PromptPay number on payout requests so they can send the money<!--/share-->.</li>
     <li>Your email and PromptPay number are never shown publicly.</li>
   </ul>
@@ -91,6 +94,7 @@
     <li><b>Stripe:</b> the amount, order ID and picture date, when you pay on Stripe's checkout page (card, PromptPay, Apple Pay or Google Pay). What you enter there, such as your email and card details, is covered by Stripe's own policies; we only keep Stripe's payment IDs.</li>
     <li><b>PayPal:</b> the amount, order ID and picture date, when you choose to pay with PayPal. The payment and your account details are covered by PayPal's own policies.</li>
     <li><b>Google:</b> only when you choose to sign in with Google. The site's fonts also load from Google Fonts, so Google sees your IP address.</li>
+    <li><b>GIPHY:</b> only when the site has GIF search turned on. What you search for goes to GIPHY through our server (GIPHY doesn't see your account), and GIPHY GIFs in the chat load from GIPHY's servers, so GIPHY sees the IP address of people who open the chat.</li>
     <li><b>Railway:</b> hosts the site's server and database.</li>
   </ul>
 

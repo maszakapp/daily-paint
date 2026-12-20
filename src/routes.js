@@ -18,6 +18,7 @@ import { usdCents } from './currency.js';
 import { recordSave, replayData, ERASE } from './replay.js';
 import { rateLimit, loginLocked, loginFailed, loginOk } from './security.js';
 import { START_DAY } from './config.js';
+import { isProfane } from './chat.js';
 
 export const api = express.Router();
 const wrap = fn => (req, res, next) => fn(req, res, next).catch(next);
@@ -102,6 +103,7 @@ api.patch('/me', requireAuth, rateLimit({ name: 'patchme', max: 20, windowMs: 36
   const name = display_name != null ? String(display_name).trim().replace(/\s+/g, ' ').slice(0, 40) : null;
   if (name !== null && name !== u.display_name) {
     if (!name) return bad(res, 'ชื่อห้ามว่าง');
+    if (await isProfane(name)) return bad(res, 'ชื่อนี้มีคำไม่สุภาพ');
     // เปลี่ยนชื่อได้ 30 วันครั้ง (ผู้ดูแลเปลี่ยนให้ได้เสมอผ่านฐานข้อมูล)
     if (u.name_changed_at && Date.now() - new Date(u.name_changed_at) < NAME_DAYS * 864e5) return bad(res, 'เปลี่ยนชื่อได้ 30 วันครั้ง', 409);
     u = (await q(`UPDATE users SET display_name=$2, name_changed_at=now() WHERE id=$1 RETURNING *`, [u.id, name])).rows[0];

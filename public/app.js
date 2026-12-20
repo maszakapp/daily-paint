@@ -53,6 +53,7 @@ function setAuth(data) {
   $('meChip').hidden = !me;
   if (me) { $('meAv').src = avatarURL(me.id, me.avatar_ver); $('meName').textContent = me.display_name; }
   stats();
+  chatAuthUI();
   if (canvas) loadCanvas(); // สิทธิ์เปลี่ยน: เลือกเลเยอร์ที่แก้ได้ใหม่ (ทีม = แคนวาสหลัก, คนอื่น = เลเยอร์แขก)
 }
 
@@ -88,12 +89,14 @@ async function loadSiteConfig() {
   $('shopLead').dataset.i18n = siteCfg.revenue_share ? 'shop.lead' : 'shop.leadNoShare';
   $('shopLead').textContent = t($('shopLead').dataset.i18n);
 }
-const views = { paint: showPaint, shop: showShop, library: showLibrary, earnings: showEarnings, admin: showAdmin, settings: showSettings };
+const views = { paint: showPaint, shop: showShop, chat: showChat, library: showLibrary, earnings: showEarnings, admin: showAdmin, settings: showSettings };
 function route() {
   const r = (location.hash.slice(1) || 'paint');
   const name = views[r] && !(r === 'earnings' && !siteCfg.revenue_share) ? r : 'paint';
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + name));
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.r === name));
+  document.querySelector('nav a.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (name !== 'chat') stopChat();
   views[name]();
 }
 addEventListener('hashchange', route);
@@ -1202,6 +1205,7 @@ async function showAdmin() {
     $('admGuestAll').dataset.day = today.day;
     admCur = today;
     $('finHint').textContent = t('adm.finishHint', today.number);
+    showChatAdmin();
   } catch (e) { toast(e.message, true); }
 }
 async function clearGuest(user) {
@@ -1298,6 +1302,243 @@ $('pwF').onsubmit = async e => {
 
 // ปุ่มปิดหน้าต่าง (แทน onclick ในหน้าเว็บ เพื่อให้ผ่านนโยบายความปลอดภัย CSP)
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+
+// ================= แชท =================
+// ข้อความใหม่มาแบบสดผ่าน EventSource ถ้าหลุดจะดึงข้อความที่ขาดไปเอง (?after=) และดึงซ้ำทุก 5 วินาทีจนกว่าจะต่อติด
+const EMOJI = ('😀😃😄😁😆😅🤣😂🙂😉😊😇🥰😍🤩😘😋😛😜🤪😎🤓🥳😏😌😴🤔🤗🤭🤫😐🙄😬😮😲🥺😢😭😤😡🤯😱😳🥶🥵🤧😷' +
+  '👍👎👏🙌🙏👋✌️🤞🤟👌💪👀🫶❤️🧡💛💚💙💜🖤🤍💔💯✨🔥⭐🌟💥🎉🎊' +
+  '🎨🖌️🖍️✏️🖼️🌈☀️🌙⛅❄️🌸🌻🌾🍀🌳🐉🐲🐱🐶🐰🐼🐸🦊🐻🐔🐮🐷🦄🍕🍔🍟🍜🍣🍰🍩🍪☕🧋🍺🎮👾🏆🎁💤').match(/\p{Extended_Pictographic}\uFE0F?/gu);
+let chatMsgs = new Map(), chatLast = 0, chatFirst = 0, chatLoaded = false, chatES = null, chatPoll = null;
+let chatCfg = { giphy: false, max_len: 500 }, chatMutedUntil = null, chatPanelKind = null, chatBusy = false, chatModMsg = null;
+const chatOpen = () => location.hash.slice(1) === 'chat';
+const nearBottom = () => { const l = $('chatList'); return l.scrollHeight - l.scrollTop - l.clientHeight < 80; };
+const toBottom = () => { const l = $('chatList'); l.scrollTop = l.scrollHeight; $('chatNew').hidden = true; };
+const emojiOnly = s => /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\uFE0F|\u200D|\s)+$/u.test(s) && [...s.matchAll(/\p{Extended_Pictographic}/gu)].length <= 6;
+const dayOf = at => new Date(at).toLocaleDateString('en-CA');
+function dayLabel(at) {
+  const d = dayOf(at), now = new Date();
+  if (d === dayOf(now)) return t('chat.today');
+  if (d === dayOf(now.getTime() - 864e5)) return t('chat.yesterday');
+  return new Date(at).toLocaleDateString(L(), { day: 'numeric', month: 'short', year: new Date(at).getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+}
+function msgEl(m) {
+  const el = document.createElement('div');
+  const mine = me && m.user.id === me.id;
+  el.className = 'cmsg' + (mine ? ' mine' : '');
+  el.dataset.id = m.id; el.dataset.day = dayOf(m.at);
+  const badge = m.user.role === 'admin' || m.user.role === 'painter' ? `<span class="crole ${m.user.role}">${t('chat.r.' + m.user.role)}</span>` : '';
+  const when = new Date(m.at);
+  const canMod = me && (mine || me.role === 'admin');
+  const g = m.gif;
+  // ขนาดรูปจริงไว้จองพื้นที่ (เลื่อนลงล่างสุดได้ถูกตำแหน่งแม้รูปยังโหลดไม่เสร็จ)
+  const gw = g ? Math.min(240, g.w) : 0, gh = g ? Math.round(gw * g.h / g.w) : 0;
+  el.innerHTML = `<img class="cav" alt="" loading="lazy" src="${esc(avatarURL(m.user.id, m.user.avatar_ver))}">
+    <div class="cb"><div class="cmeta"><b>${esc(m.user.name)}</b>${badge}<time datetime="${esc(m.at)}" title="${esc(when.toLocaleString(L()))}">${when.toLocaleTimeString(L(), { hour: '2-digit', minute: '2-digit' })}</time>${canMod ? `<button type="button" class="cmore" data-mod="${m.id}" aria-label="${esc(t('chat.more'))}">⋯</button>` : ''}</div>
+    ${m.body ? `<div class="ctext${emojiOnly(m.body) ? ' big' : ''}">${esc(m.body)}</div>` : ''}
+    ${g ? `<img class="cgif" alt="GIF" loading="lazy" src="${esc(g.url)}" width="${gw}" height="${gh}">` : ''}</div>`;
+  return el;
+}
+// ตัวคั่นวัน: ลบแล้วใส่ใหม่ทุกครั้ง (ไม่สร้างรูปใหม่ GIF จึงไม่เริ่มเล่นใหม่)
+function fixDays() {
+  const box = $('chatMsgs');
+  box.querySelectorAll('.cday').forEach(d => d.remove());
+  let prev = null;
+  for (const el of [...box.children]) {
+    if (el.dataset.day !== prev) { const d = document.createElement('div'); d.className = 'cday'; d.textContent = dayLabel(chatMsgs.get(+el.dataset.id).at); box.insertBefore(d, el); prev = el.dataset.day; }
+  }
+  $('chatEmpty').hidden = chatMsgs.size > 0;
+}
+function addMsgs(list, { prepend = false } = {}) {
+  const box = $('chatMsgs'), l = $('chatList');
+  const fresh = list.filter(m => !chatMsgs.has(m.id));
+  if (!fresh.length) return;
+  const stick = nearBottom(), h0 = l.scrollHeight;
+  const frag = document.createDocumentFragment();
+  for (const m of fresh) { chatMsgs.set(m.id, m); frag.appendChild(msgEl(m)); chatLast = Math.max(chatLast, m.id); chatFirst = chatFirst ? Math.min(chatFirst, m.id) : m.id; }
+  if (prepend) box.prepend(frag);
+  else {
+    // ข้อความที่มาถึงไม่เรียงลำดับ (หลุดแล้วดึงซ้ำ): แทรกตามเลขข้อความ
+    for (const el of [...frag.children]) {
+      const after = [...box.querySelectorAll('.cmsg')].find(x => +x.dataset.id > +el.dataset.id);
+      box.insertBefore(el, after || null);
+    }
+  }
+  fixDays();
+  if (prepend) l.scrollTop += l.scrollHeight - h0;
+  else if (stick || fresh.some(m => me && m.user.id === me.id)) toBottom();
+  else $('chatNew').hidden = false;
+}
+function removeMsgs(ids) {
+  for (const id of ids) { chatMsgs.delete(id); $('chatMsgs').querySelector(`.cmsg[data-id="${id}"]`)?.remove(); }
+  fixDays();
+}
+function chatAuthUI() {
+  if (!$('chatF')) return;
+  const muted = chatMutedUntil && new Date(chatMutedUntil) > new Date();
+  $('chatF').hidden = !me || muted;
+  $('chatLogin').hidden = !!me;
+  $('chatMuted').hidden = !(me && muted);
+  if (me && muted) $('chatMuted').textContent = new Date(chatMutedUntil).getUTCFullYear() >= 9999 ? t('chat.mutedForever') : t('chat.mutedUntil', new Date(chatMutedUntil).toLocaleString(L(), { dateStyle: 'medium', timeStyle: 'short' }));
+  if (!me || muted) closePanel();
+}
+async function chatCatchUp() {
+  if (!chatLoaded) return;
+  try { const d = await api('/chat/messages?after=' + chatLast); addMsgs(d.messages); } catch {}
+}
+function setLive(on) { $('chatLive').textContent = on ? '● ' + t('chat.live') : t('chat.reconnect'); $('chatLive').classList.toggle('on', on); }
+function connectChat() {
+  if (chatES || document.hidden || !chatOpen()) return;
+  chatES = new EventSource('/api/chat/stream');
+  chatES.onopen = () => { setLive(true); clearInterval(chatPoll); chatPoll = null; chatCatchUp(); };
+  chatES.onerror = () => { setLive(false); if (!chatPoll) chatPoll = setInterval(chatCatchUp, 5000); };
+  chatES.addEventListener('msg', e => { try { addMsgs([JSON.parse(e.data)]); } catch {} });
+  chatES.addEventListener('del', e => { try { removeMsgs(JSON.parse(e.data).ids); } catch {} });
+}
+function stopChat() { chatES?.close(); chatES = null; clearInterval(chatPoll); chatPoll = null; }
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopChat(); else if (chatOpen()) connectChat(); });
+
+async function showChat() {
+  chatAuthUI();
+  if (!chatLoaded) {
+    try {
+      const [d, cfg] = await Promise.all([api('/chat/messages'), api('/chat/config')]);
+      chatCfg = cfg; chatLoaded = true;
+      chatMutedUntil = d.me?.muted_until || null; chatAuthUI();
+      $('chatOlder').hidden = !d.has_more;
+      addMsgs(d.messages); toBottom();
+    } catch (e) { toast(e.message, true); }
+  } else {
+    // เปลี่ยนภาษา/ล็อกอินใหม่: วาดข้อความเดิมใหม่ (ชื่อวัน เวลา ปุ่ม ⋯)
+    const all = [...chatMsgs.values()]; chatMsgs = new Map(); $('chatMsgs').innerHTML = '';
+    addMsgs(all); toBottom();
+    if (me) api('/chat/messages?after=' + chatLast).then(d => { chatMutedUntil = d.me?.muted_until || null; chatAuthUI(); addMsgs(d.messages); }).catch(() => {});
+  }
+  connectChat();
+}
+$('chatOlder').onclick = async () => {
+  try { const d = await api('/chat/messages?before=' + chatFirst); $('chatOlder').hidden = !d.has_more; addMsgs(d.messages, { prepend: true }); } catch (e) { toast(e.message, true); }
+};
+$('chatList').addEventListener('scroll', () => { if (nearBottom()) $('chatNew').hidden = true; });
+$('chatNew').onclick = toBottom;
+$('chatLogin').onclick = () => needLogin();
+
+// ช่องพิมพ์: ขยายตามข้อความ, Enter = ส่ง, Shift+Enter = ขึ้นบรรทัดใหม่
+const grow = () => { const i = $('chatIn'); i.style.height = 'auto'; i.style.height = Math.min(i.scrollHeight, 132) + 'px'; };
+$('chatIn').addEventListener('input', grow);
+$('chatIn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); $('chatF').requestSubmit(); } });
+async function sendChat(extra = {}) {
+  if (chatBusy) return;
+  const body = $('chatIn').value;
+  if (!body.trim() && !extra.giphy_id && !extra.upload) return;
+  chatBusy = true; $('chatSend').disabled = true;
+  try {
+    const d = await api('/chat/messages', { method: 'POST', body: { body, ...extra } });
+    $('chatIn').value = ''; grow(); addMsgs([d.message]); toBottom();
+    if (extra.giphy_id || extra.upload) closePanel();
+  } catch (e) {
+    toast(e.message, true);
+    if (/ปิดการส่งข้อความ/.test(e.message) || /can't send messages/.test(e.message)) { const d = await api('/chat/messages?after=' + chatLast).catch(() => null); chatMutedUntil = d?.me?.muted_until || null; chatAuthUI(); }
+  } finally { chatBusy = false; $('chatSend').disabled = false; }
+}
+$('chatF').onsubmit = e => { e.preventDefault(); sendChat(); };
+
+// แผงอิโมจิ / GIF
+function closePanel() { chatPanelKind = null; $('chatPanel').hidden = true; $('chatPanel').innerHTML = ''; $('chatEmoji').classList.remove('on'); $('chatGif').classList.remove('on'); }
+function insertText(s) {
+  const i = $('chatIn'), a = i.selectionStart ?? i.value.length, b = i.selectionEnd ?? a;
+  i.value = (i.value.slice(0, a) + s + i.value.slice(b)).slice(0, chatCfg.max_len);
+  i.selectionStart = i.selectionEnd = Math.min(a + s.length, i.value.length); grow();
+}
+const recentEmoji = () => { try { return JSON.parse(localStorage.getItem('chatEmoji') || '[]').slice(0, 16); } catch { return []; } };
+function openEmoji() {
+  if (chatPanelKind === 'emoji') return closePanel();
+  closePanel(); chatPanelKind = 'emoji'; $('chatEmoji').classList.add('on');
+  const rec = recentEmoji();
+  const grid = list => `<div class="emo">${list.map(e => `<button type="button" data-e="${esc(e)}">${esc(e)}</button>`).join('')}</div>`;
+  $('chatPanel').innerHTML = (rec.length ? `<div class="lbl">${t('chat.recent')}</div>${grid(rec)}` : '') + `<div class="lbl">${t('chat.allEmoji')}</div>${grid(EMOJI)}`;
+  $('chatPanel').hidden = false;
+}
+$('chatEmoji').onclick = openEmoji;
+let gifTimer = null;
+function openGif() {
+  if (chatPanelKind === 'gif') return closePanel();
+  closePanel(); chatPanelKind = 'gif'; $('chatGif').classList.add('on');
+  $('chatPanel').innerHTML = (chatCfg.giphy
+    ? `<input id="gifQ" type="search" enterkeyhint="search" placeholder="${esc(t('chat.gifSearch'))}" aria-label="${esc(t('chat.gifSearch'))}"><div id="gifRes" class="gifs"></div><div class="gif-foot"><button type="button" class="link" id="gifUp">${t('chat.gifUpload')}</button><span class="lbl">Powered by GIPHY</span></div>`
+    : `<p class="lbl">${t('chat.gifUploadOnly')}</p><button type="button" id="gifUp">${t('chat.gifUpload')}</button>`);
+  $('chatPanel').hidden = false;
+  $('gifUp').onclick = () => $('chatFile').click();
+  if (chatCfg.giphy) { $('gifQ').oninput = () => { clearTimeout(gifTimer); gifTimer = setTimeout(searchGif, 350); }; searchGif(); }
+}
+async function searchGif() {
+  const box = $('gifRes'); if (!box) return;
+  const q = $('gifQ').value.trim();
+  box.innerHTML = `<p class="lbl">${t('chat.gifLoading')}</p>`;
+  try {
+    const d = await api(`/chat/gifs?lang=${I18N.lang}&q=${encodeURIComponent(q)}`);
+    if ($('gifQ')?.value.trim() !== q) return;
+    box.innerHTML = d.gifs.length ? d.gifs.map(g => `<button type="button" data-g="${esc(g.id)}"><img alt="GIF" loading="lazy" src="${esc(g.url)}" width="${g.w}" height="${g.h}"></button>`).join('') : `<p class="lbl">${t('chat.gifNone')}</p>`;
+  } catch (e) { box.innerHTML = `<p class="lbl">${esc(e.message)}</p>`; }
+}
+$('chatGif').onclick = openGif;
+$('chatPanel').onclick = e => {
+  const em = e.target.closest('[data-e]');
+  if (em) {
+    insertText(em.dataset.e);
+    const rec = [em.dataset.e, ...recentEmoji().filter(x => x !== em.dataset.e)].slice(0, 16);
+    try { localStorage.setItem('chatEmoji', JSON.stringify(rec)); } catch {}
+    return;
+  }
+  const g = e.target.closest('[data-g]');
+  if (g) sendChat({ giphy_id: g.dataset.g });
+};
+$('chatFile').onchange = () => {
+  const f = $('chatFile').files[0]; $('chatFile').value = '';
+  if (!f) return;
+  if (f.size > 2 * 1024 * 1024) { toast(t('chat.gifBig'), true); return; }
+  const r = new FileReader();
+  r.onload = () => { toast(t('chat.sending')); sendChat({ upload: r.result }); };
+  r.readAsDataURL(f);
+};
+
+// ลบข้อความ / ปิดการส่งข้อความ (ผู้ดูแล)
+$('chatMsgs').onclick = e => {
+  const b = e.target.closest('[data-mod]'); if (!b) return;
+  const m = chatMsgs.get(+b.dataset.mod); if (!m) return;
+  chatModMsg = m;
+  $('cmT').textContent = m.user.name;
+  $('cmBody').textContent = m.body || 'GIF';
+  $('cmAdm').hidden = !(me?.role === 'admin' && m.user.id !== me.id && m.user.role !== 'admin');
+  $('cmPurge').checked = false;
+  $('chatModD').showModal();
+};
+$('cmDel').onclick = async () => {
+  try { await api('/chat/messages/' + chatModMsg.id, { method: 'DELETE' }); removeMsgs([chatModMsg.id]); toast(t('chat.deleted')); $('chatModD').close(); } catch (e) { toast(e.message, true); }
+};
+document.querySelector('.cm-mute').onclick = async e => {
+  const b = e.target.closest('[data-m]'); if (!b) return;
+  try {
+    await api('/admin/chat/mute', { method: 'POST', body: { user_id: chatModMsg.user.id, minutes: +b.dataset.m, purge: $('cmPurge').checked } });
+    toast(t('chat.mutedOk', chatModMsg.user.name)); $('chatModD').close();
+  } catch (er) { toast(er.message, true); }
+};
+
+// หน้าผู้ดูแล: รายชื่อคนที่ถูกปิด และรายการคำ
+async function showChatAdmin() {
+  try {
+    const d = await api('/admin/chat');
+    $('admMuted').innerHTML = d.muted.length ? d.muted.map(m => `<li><span>${esc(m.name)}<br><span class="mute">${new Date(m.until).getUTCFullYear() >= 9999 ? t('chat.forever') : new Date(m.until).toLocaleString(L())}</span></span><button type="button" data-unmute="${m.id}">${t('chat.unmute')}</button></li>`).join('') : `<li class="mute">${t('chat.noMuted')}</li>`;
+    $('wBlock').value = d.block.join('\n'); $('wAllow').value = d.allow.join('\n');
+  } catch (e) { toast(e.message, true); }
+}
+$('admMuted').onclick = async e => {
+  const b = e.target.closest('[data-unmute]'); if (!b) return;
+  try { await api('/admin/chat/mute', { method: 'POST', body: { user_id: +b.dataset.unmute, minutes: 0 } }); toast(t('chat.unmuted')); showChatAdmin(); } catch (er) { toast(er.message, true); }
+};
+$('wordsF').onsubmit = async e => {
+  e.preventDefault();
+  try { await api('/admin/chat/words', { method: 'PUT', body: { block: $('wBlock').value, allow: $('wAllow').value } }); toast(t('chat.wordsOk')); showChatAdmin(); } catch (er) { toast(er.message, true); }
+};
 
 // ---------- เริ่ม ----------
 (async () => {

@@ -240,3 +240,26 @@ ALTER TABLE canvases ADD COLUMN IF NOT EXISTS commercial_price_satang INTEGER;
 -- amount_satang ยังเป็นราคาบาท ใช้คิดรายได้และสรุปยอดเหมือนเดิม
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT 'THB';
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS amount_minor INTEGER;
+
+-- แชทรวม: ข้อความ (ลบแบบซ่อนไว้ deleted_at), GIF = {src:'upload'|'giphy', id, url, w, h}
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id         BIGSERIAL PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  body       TEXT NOT NULL DEFAULT '',
+  gif        JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at TIMESTAMPTZ,
+  deleted_by INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS chat_messages_user ON chat_messages(user_id);
+-- GIF ที่อัปโหลด (ย่อเป็น WebP เคลื่อนไหว ไม่เกิน 320px) เก็บในฐานข้อมูลเพื่อไม่หายตอน deploy ใหม่
+CREATE TABLE IF NOT EXISTS chat_media (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  data       BYTEA NOT NULL,
+  w          INTEGER NOT NULL,
+  h          INTEGER NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- ปิดการส่งข้อความในแชทถึงเวลานี้ (ว่าง = ส่งได้, 9999-12-31 = ถาวร)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS chat_muted_until TIMESTAMPTZ;
