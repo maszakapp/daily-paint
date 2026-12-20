@@ -4,9 +4,13 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { q, tx } from './db.js';
 import { settlePaid, settleRefund } from './payments.js';
+import { toOrderSatang } from './currency.js';
 
 const API = 'https://api.stripe.com';
 export const stripeEnabled = () => !!(config.stripeSecretKey && config.stripePublishableKey);
+// สกุลเงินของออเดอร์: บาท (ค่าเริ่มต้น) หรือดอลลาร์ (บัตรในเว็บภาษาอังกฤษ) ยอดที่ส่งให้ Stripe เป็นหน่วยย่อยของสกุลนั้น
+const ccy = o => (o.currency || 'THB').toLowerCase();
+const minorOf = o => (ccy(o) === 'thb' ? o.amount_satang : o.amount_minor);
 
 // แปลง object ซ้อนเป็นฟอร์มแบบที่ Stripe ใช้: a[b][0][c]=x
 function form(obj, prefix = '', out = new URLSearchParams()) {
@@ -32,6 +36,9 @@ async function call(method, path, body, headers = {}) {
 
 // สร้างหน้าจ่ายของ Stripe: method 'card' (รวม Apple Pay / Google Pay ถ้าเครื่องผู้ซื้อรองรับ) หรือ 'promptpay'
 export async function createStripeSession(order, method, publicUrl) {
+  // PromptPay รับแต่เงินบาท
+  if (method === 'promptpay' && ccy(order) !== 'thb') throw new Error('Stripe: PromptPay is THB only');
+  if (!(minorOf(order) > 0)) throw new Error('Stripe: no amount');
   const ret = `${publicUrl}/api/payments/stripe/return?order=${order.id}`;
   const s = await call('POST', '/v1/checkout/sessions', {
     mode: 'payment',
@@ -39,7 +46,7 @@ export async function createStripeSession(order, method, publicUrl) {
     metadata: { order_id: order.id },
     payment_intent_data: { metadata: { order_id: order.id }, description: `Daily Paint ${order.day}` },
     payment_method_types: [method === 'promptpay' ? 'promptpay' : 'card'],
-    line_items: [{ quantity: 1, price_data: { currency: 'thb', unit_amount: order.amount_satang, product_data: { name: `Daily Paint ${order.day}${order.licence === 'commercial' ? ' (commercial licence)' : ''}` } } }],
+    line_items: [{ quantity: 1, price_data: { currency: ccy(order), unit_amount: minorOf(order), product_data: { name: `Daily Paint ${order.day}${order.licence === 'commercial' ? ' (commercial licence)' : ''}` } } }],
     success_url: `${ret}&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${ret}&cancel=1`,
   }, { 'Idempotency-Key': `checkout-${order.id}` });
@@ -63,17 +70,29 @@ export async function syncStripeOrder(orderId) {
     if (pi?.id && pi.id !== order.stripe_payment_intent) await c.query(`UPDATE orders SET stripe_payment_intent=$2 WHERE id=$1`, [order.id, pi.id]);
 
     if (s.payment_status === 'paid' && pi?.status === 'succeeded') {
-      if (s.currency !== 'thb' || s.amount_total !== order.amount_satang || pi.amount_received !== order.amount_satang) {
+      const want = minorOf(order);
+      if (s.currency !== ccy(order) || s.amount_total !== want || pi.amount_received !== want) {
         console.error('[stripe] amount mismatch', order.id, s.amount_total, s.currency);
         return order;
       }
-      // ค่าธรรมเนียม/ยอดสุทธิจาก balance transaction (ถ้าบัญชีเป็นเงินบาท)
+      // ค่าธรรมเนียม/ยอดสุทธิจาก balance transaction (บัญชี Stripe ไทยรับเป็นเงินบาท)
+      // ออเดอร์บาท: ใช้ตามจริง ออเดอร์ดอลลาร์: คิดค่าธรรมเนียมเป็นสัดส่วนของยอดที่เข้าจริง แล้วเทียบกับราคาบาทของออเดอร์
+      // (แบบเดียวกับ PayPal ระบบรายได้นับจากราคาบาทเสมอ)
       const bt = ch && typeof ch.balance_transaction === 'object' ? ch.balance_transaction : null;
-      const fee = bt?.currency === 'thb' && Number.isFinite(bt.fee) ? bt.fee : 0;
-      const net = bt?.currency === 'thb' && Number.isFinite(bt.net) ? bt.net : order.amount_satang - fee;
+      const thbBt = bt?.currency === 'thb' && Number.isFinite(bt.fee);
+      let fee = 0, net;
+      if (ccy(order) === 'thb') {
+        fee = thbBt ? bt.fee : 0;
+        net = thbBt && Number.isFinite(bt.net) ? bt.net : order.amount_satang - fee;
+      } else {
+        if (thbBt && bt.amount > 0) fee = Math.min(order.amount_satang, Math.round(order.amount_satang * bt.fee / bt.amount));
+        net = order.amount_satang - fee;
+      }
       const cur = order.status === 'paid' ? order : await settlePaid(c, order, { net, fee });
       // คืนเงิน หรือถูกเปิดข้อพิพาท (dispute) → หักรายได้ (ข้อพิพาทถือว่าคืนทั้งหมด)
-      const refunded = ch?.disputed ? order.amount_satang : Math.max(0, Number(ch?.amount_refunded) || 0);
+      // amount_refunded เป็นหน่วยของสกุลที่จ่าย แปลงกลับเป็นสตางค์ตามสัดส่วนราคา
+      const back = toOrderSatang(order, Math.max(0, Number(ch?.amount_refunded) || 0));
+      const refunded = ch?.disputed ? order.amount_satang : Math.min(order.amount_satang, Number.isFinite(back) ? back : 0);
       return settleRefund(c, cur, refunded);
     }
     if (order.status === 'pending') {

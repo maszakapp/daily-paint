@@ -1017,8 +1017,8 @@ $('shopL').onclick = async e => {
     buyPrices = { personal: +b.dataset.price, commercial: +b.dataset.cprice };
     $('licPP').textContent = money(buyPrices.personal, +b.dataset.uprice); $('licCP').textContent = money(buyPrices.commercial, +b.dataset.ucprice);
     document.querySelector('input[name="lic"][value="personal"]').checked = true;
-    // เว็บภาษาอังกฤษแสดงแต่ราคาดอลลาร์ จึงจ่ายได้ทาง PayPal อย่างเดียว (บัตรและพร้อมเพย์เก็บเป็นบาท)
-    $('mPP').hidden = !c.promptpay || usdMode(); $('mCard').hidden = !c.card || usdMode(); $('mPayPal').hidden = !c.paypal;
+    // เว็บภาษาอังกฤษแสดงแต่ราคาดอลลาร์: จ่ายได้ทาง PayPal และบัตรผ่าน Stripe (บัตรผ่าน Omise และพร้อมเพย์เก็บเป็นบาท)
+    $('mPP').hidden = !c.promptpay || usdMode(); $('mCard').hidden = !c.card || (usdMode() && c.card_gateway !== 'stripe'); $('mPayPal').hidden = !c.paypal;
     // บอกผู้ซื้อว่าจ่ายผ่านใคร (Stripe มี Apple Pay / Google Pay ด้วย)
     $('mCardDesc').textContent = t(c.card_gateway === 'stripe' ? 'pay.mCarddS' : 'pay.mCardd');
     $('mPPDesc').textContent = t(c.promptpay_gateway === 'stripe' ? 'pay.mPPdS' : 'pay.mPPd');
@@ -1041,7 +1041,7 @@ let buyPrices = {};
 const licPicked = () => document.querySelector('input[name="lic"]:checked')?.value || 'personal';
 const buy = body => api(`/canvases/${buyDay}/buy`, { method: 'POST', body: { ...body, licence: licPicked() } });
 // Stripe: ไปจ่ายที่หน้าของ Stripe แล้วกลับมาที่ #paid=...
-const goStripe = async method => { const o = await buy({ method }); location.href = o.checkout_url; };
+const goStripe = async method => { const o = await buy({ method, currency: method === 'card' && usdMode() ? 'USD' : 'THB' }); location.href = o.checkout_url; };
 $('mPP').onclick = async () => {
   $('methD').close();
   try {
