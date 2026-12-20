@@ -96,8 +96,11 @@ function route() {
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + name));
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.r === name));
   document.querySelector('nav a.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  if (name !== 'chat') stopChat();
+  moveChat(name);
+  if (name !== 'chat' && name !== 'paint') stopChat();
+  if (name !== 'paint') closeChat();
   views[name]();
+  if (name === 'paint') showChat();
 }
 addEventListener('hashchange', route);
 
@@ -232,6 +235,8 @@ function palLinks(day) {
 function renderPal() {
   $('palExport').innerHTML = palLinks(canvas.day);
   $('pal').dataset.n = canvas.palette.length;
+  // สีเยอะ (เกิน 10): แบ่งเป็น 2 แถวเท่าๆ กันเสมอ จะได้ไม่มีแถวที่สองเหลือ 1–2 ช่อง
+  $('pal').style.setProperty('--cols', canvas.palette.length > 10 ? Math.ceil(canvas.palette.length / 2) : canvas.palette.length);
   $('pal').innerHTML = canvas.palette.map((h, i) => `<button role="radio" aria-checked="${i === color}" aria-label="${esc(t('paint.color', i + 1))}" title="${esc(t('paint.colorT', i + 1))}" data-c="${i}" class="${i === color ? 'on' : ''}" style="background:${esc(h)}"></button>`).join('');
 }
 function setColor(i) { color = i; renderPal(); if (tool !== 'brush') setTool('brush'); }
@@ -502,7 +507,7 @@ const sizeTo = n => { size = Math.max(1, Math.min(4, n)); document.querySelector
 
 // คีย์ลัดแบบ Aseprite
 addEventListener('keydown', e => {
-  if (!$('v-paint').classList.contains('on') || e.target.matches('input,select,textarea')) return;
+  if (!$('v-paint').classList.contains('on') || e.target.matches('input,select,textarea') || e.target.closest('.chat, #chatModD')) return;
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? $('redo').click() : $('undo').click(); return; }
   if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); $('redo').click(); return; }
@@ -1310,7 +1315,30 @@ const EMOJI = ('😀😃😄😁😆😅🤣😂🙂😉😊😇🥰😍🤩😘
   '🎨🖌️🖍️✏️🖼️🌈☀️🌙⛅❄️🌸🌻🌾🍀🌳🐉🐲🐱🐶🐰🐼🐸🦊🐻🐔🐮🐷🦄🍕🍔🍟🍜🍣🍰🍩🍪☕🧋🍺🎮👾🏆🎁💤').match(/\p{Extended_Pictographic}\uFE0F?/gu);
 let chatMsgs = new Map(), chatLast = 0, chatFirst = 0, chatLoaded = false, chatES = null, chatPoll = null;
 let chatCfg = { giphy: false, max_len: 500 }, chatMutedUntil = null, chatPanelKind = null, chatBusy = false, chatModMsg = null;
-const chatOpen = () => location.hash.slice(1) === 'chat';
+const curRoute = () => location.hash.slice(1) || 'paint';
+const chatOpen = () => curRoute() === 'chat' || curRoute() === 'paint';
+// หน้าแรก: จอกว้างแชทอยู่ข้างแคนวาสเสมอ จอแคบเป็นแผงที่เปิด/ปิดได้ (ปิดอยู่ = นับข้อความใหม่ไว้ที่ปุ่ม)
+const chatDrawer = matchMedia('(max-width: 1239px)');
+const drawerMode = () => curRoute() === 'paint' && chatDrawer.matches;
+const chatSeen = () => !drawerMode() || $('pchat').classList.contains('open');
+let chatUnread = 0;
+function setBadge() { $('chatBadge').hidden = !chatUnread; $('chatBadge').textContent = chatUnread > 99 ? '99+' : String(chatUnread); }
+function moveChat(name) {
+  const card = document.querySelector('.chat'), home = name === 'paint' ? $('pchat') : $('v-chat');
+  if (card.parentElement !== home) home.appendChild(card);
+}
+function openChat() {
+  $('pchat').classList.add('open'); $('chatFab').setAttribute('aria-expanded', 'true');
+  chatUnread = 0; setBadge(); toBottom();
+}
+function closeChat() {
+  if (!$('pchat').classList.contains('open')) return;
+  closePanel();
+  $('pchat').classList.remove('open'); $('chatFab').setAttribute('aria-expanded', 'false');
+}
+$('chatFab').onclick = openChat;
+$('chatClose').onclick = () => { closeChat(); $('chatFab').focus(); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && $('pchat').classList.contains('open') && !$('chatModD').open) closeChat(); });
 const nearBottom = () => { const l = $('chatList'); return l.scrollHeight - l.scrollTop - l.clientHeight < 80; };
 const toBottom = () => { const l = $('chatList'); l.scrollTop = l.scrollHeight; $('chatNew').hidden = true; };
 const emojiOnly = s => /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\uFE0F|\u200D|\s)+$/u.test(s) && [...s.matchAll(/\p{Extended_Pictographic}/gu)].length <= 6;
@@ -1348,7 +1376,7 @@ function fixDays() {
   }
   $('chatEmpty').hidden = chatMsgs.size > 0;
 }
-function addMsgs(list, { prepend = false } = {}) {
+function addMsgs(list, { prepend = false, quiet = false } = {}) {
   const box = $('chatMsgs'), l = $('chatList');
   const fresh = list.filter(m => !chatMsgs.has(m.id));
   if (!fresh.length) return;
@@ -1367,6 +1395,7 @@ function addMsgs(list, { prepend = false } = {}) {
   if (prepend) l.scrollTop += l.scrollHeight - h0;
   else if (stick || fresh.some(m => me && m.user.id === me.id)) toBottom();
   else $('chatNew').hidden = false;
+  if (!prepend && !quiet && !chatSeen()) { chatUnread += fresh.filter(m => !me || m.user.id !== me.id).length; setBadge(); }
 }
 function removeMsgs(ids) {
   for (const id of ids) { chatMsgs.delete(id); $('chatMsgs').querySelector(`.cmsg[data-id="${id}"]`)?.remove(); }
@@ -1405,12 +1434,12 @@ async function showChat() {
       chatCfg = cfg; chatLoaded = true;
       chatMutedUntil = d.me?.muted_until || null; chatAuthUI();
       $('chatOlder').hidden = !d.has_more;
-      addMsgs(d.messages); fixDays(); toBottom();
+      addMsgs(d.messages, { quiet: true }); fixDays(); toBottom();
     } catch (e) { toast(e.message, true); }
   } else {
     // เปลี่ยนภาษา/ล็อกอินใหม่: วาดข้อความเดิมใหม่ (ชื่อวัน เวลา ปุ่ม ⋯)
     const all = [...chatMsgs.values()]; chatMsgs = new Map(); $('chatMsgs').innerHTML = '';
-    addMsgs(all); toBottom();
+    addMsgs(all, { quiet: true }); toBottom();
     if (me) api('/chat/messages?after=' + chatLast).then(d => { chatMutedUntil = d.me?.muted_until || null; chatAuthUI(); addMsgs(d.messages); }).catch(() => {});
   }
   connectChat();
