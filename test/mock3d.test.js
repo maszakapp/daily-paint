@@ -65,6 +65,30 @@ test('ภาพจำลอง 3D', async t => {
     for (const f of ['OrbitControls.js', 'RoomEnvironment.js']) assert.doesNotMatch(await read('public/vendor/three/' + f), /from 'three'/);
   });
 
+  await t.test('ภาพนิ่งหลายช่องที่วาดพร้อมกัน แต่ละช่องได้สินค้าของตัวเอง (ไม่ขึ้นเป็นภาพเดียวกันหมด)', async () => {
+    // ตัวเรนเดอร์ปลอม: จำว่าเรนเดอร์ฉากไหนล่าสุด ช่องที่คัดลอกภาพไปจะได้ชื่อฉากนั้น
+    const fake = {
+      domElement: { drawn: null },
+      setSize() {},
+      render(scene) { this.domElement.drawn = scene.name; },
+    };
+    M.setStillRenderer(fake);
+    const cells = M.KINDS.map(kind => ({
+      kind, got: null, width: 240, height: 240,
+      getContext: () => ({ clearRect() {}, drawImage: src => { cells.find(c => c.kind === kind).got = src.drawn; } }),
+    }));
+    const bmp = { data: new Uint8Array(16 * 16 * 4).fill(90), width: 16, height: 16 };
+    await Promise.all(cells.map(c => M.paintStill(c, c.kind, bmp)));
+    for (const c of cells) assert.equal(c.got, c.kind, `ช่อง ${c.kind} ได้ภาพ ${c.got}`);
+    // ช่องหนึ่งพัง ช่องถัดไปยังวาดได้
+    const bad = M.paintStill({ width: 240, height: 240, getContext: () => { throw new Error('x'); } }, 'mug', bmp);
+    const next = { kind: 'tee', got: null, width: 240, height: 240, getContext: () => ({ clearRect() {}, drawImage: src => { next.got = src.drawn; } }) };
+    await assert.rejects(bad);
+    await M.paintStill(next, 'tee', bmp);
+    assert.equal(next.got, 'tee');
+    M.setStillRenderer(null);
+  });
+
   await t.test('หน้าเว็บโหลด 3D เมื่อต้องใช้ และกลับไปใช้ภาพแบนถ้าไม่รองรับ', async () => {
     const app = await read('public/app.js'), html = await read('public/index.html');
     assert.doesNotMatch(html, /three|mock3d/);

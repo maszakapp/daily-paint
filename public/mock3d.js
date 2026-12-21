@@ -465,6 +465,7 @@ async function environment(renderer) {
 export function buildScene(kind, tex) {
   const b = loaded[kind] ? fromModel[kind](tex, loaded[kind]) : builders[kind](tex);
   const scene = new THREE.Scene();
+  scene.name = kind;
   scene.add(b.obj);
   const hemi = new THREE.HemisphereLight(0xffffff, 0xd8d2c6, 1.3); scene.add(hemi);
   const key = new THREE.DirectionalLight(0xffffff, 2.0);
@@ -512,15 +513,28 @@ let shared = null;
 export function webglOK() {
   try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
 }
-// วาดภาพนิ่งลงใน <canvas> 2D ของแถวภาพจำลอง (ใช้ตัวเรนเดอร์ตัวเดียวร่วมกันทุกภาพ)
-export async function paintStill(el, kind, bmp) {
-  shared ??= makeRenderer();
-  const tex = makeTexture(bmp);
-  await renderStill(shared, kind, tex, el.width);
-  const g = el.getContext('2d');
-  g.clearRect(0, 0, el.width, el.height);
-  g.drawImage(shared.domElement, 0, 0, el.width, el.height);
-  tex.dispose();
+// สำหรับการทดสอบ: ใช้ตัวเรนเดอร์ปลอมแทน WebGL
+export function setStillRenderer(r) { shared = r; }
+// ทุกภาพนิ่งใช้ตัวเรนเดอร์ตัวเดียวกัน จึงต้องวาดทีละภาพ: ถ้าหลายภาพวาดพร้อมกัน ภาพที่เรนเดอร์ทีหลังจะทับ
+// ภาพของช่องอื่นก่อนที่ช่องนั้นจะคัดลอกไป (เคยทำให้ทุกช่องขึ้นเป็นพวงกุญแจเหมือนกันหมด)
+let stillQueue = Promise.resolve();
+export function queueStill(job) {
+  const run = stillQueue.then(job);
+  stillQueue = run.catch(() => {});
+  return run;
+}
+// วาดภาพนิ่งลงใน <canvas> 2D ของแถวภาพจำลอง
+export function paintStill(el, kind, bmp) {
+  return queueStill(async () => {
+    shared ??= makeRenderer();
+    const tex = makeTexture(bmp);
+    try {
+      await renderStill(shared, kind, tex, el.width);
+      const g = el.getContext('2d');
+      g.clearRect(0, 0, el.width, el.height);
+      g.drawImage(shared.domElement, 0, 0, el.width, el.height);
+    } finally { tex.dispose(); }
+  });
 }
 
 // ตัวดูแบบหมุนได้: หมุนช้าๆ เอง ลากเพื่อหมุนเอง (มือถือใช้นิ้ว) คืนฟังก์ชันปิด
