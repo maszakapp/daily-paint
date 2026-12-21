@@ -7,7 +7,8 @@ import { signToken, requireAuth, optionalAuth, requireRole, signDownload, verify
 import crypto from 'node:crypto';
 import { dayKey, dayStartMs, addDays, dayNumber } from './day.js';
 import { ensureCanvas, previewKey, currentDay, finishCanvas } from './jobs.js';
-import { randomPalette } from './random.js';
+import { randomPalette, randomTheme, cleanPalette } from './random.js';
+import { fetchLospec, lospecUrl } from './lospec.js';
 import { createPromptPayCharge, createCardCharge, retrieveCharge, verifyWebhookSignature } from './omise.js';
 import { paypalEnabled, createPaypalOrder, syncPaypalOrder, verifyPaypalWebhook, orderForPaypalEvent } from './paypal.js';
 import { stripeEnabled, createStripeSession, syncStripeOrder, verifyStripeSignature, orderForStripeEvent } from './stripe.js';
@@ -194,6 +195,8 @@ async function canvasPayload(day, withPixels) {
     launch_ends_at: launchEndsMs(cv) > Date.now() ? new Date(launchEndsMs(cv)).toISOString() : null,
     sale_ends_at: cv.sale_ends_at, pixel_count: cv.pixel_count,
     preview_url: cv.preview_key ? `${config.publicUrl}/api/canvases/${cv.day}/preview.png?v=wm3` : null,
+    // จานสีจาก Lospec: ชื่อจานสี คนสร้าง และลิงก์ (ไม่มี = ระบบสุ่มเอง)
+    palette_src: cv.palette_slug ? { name: cv.palette_name, author: cv.palette_author, url: lospecUrl(cv.palette_slug) } : null,
     has_replay: (await q(`SELECT EXISTS (SELECT 1 FROM pixel_saves WHERE day=$1) AS e`, [day])).rows[0].e,
   };
   if (withPixels) {
@@ -751,10 +754,35 @@ api.post('/admin/canvases/:day/finish', ...admin, wrap(async (req, res) => {
   const launch = readPrice(req.body?.launch_price_satang, { allowNone: true });
   const comm = readPrice(req.body?.commercial_price_satang ?? undefined);
   for (const p of [price, launch, comm]) if (p && p.error) return bad(res, p.error);
+  // จานสีของแผ่นถัดไปจากปุ่มสุ่มในหน้าผู้ดูแล (ไม่ส่ง = สุ่มให้ตอนจบ)
+  // หรือจาก Lospec: ส่งลิงก์/slug มา เซิร์ฟเวอร์ดึงเองเพื่อให้ชื่อจานสีและคนสร้างที่ให้เครดิตถูกต้อง
+  let palette, source;
+  if (req.body?.lospec) {
+    const lp = await fetchLospec(req.body.lospec);
+    if (lp.error) return bad(res, lp.error, lp.status);
+    ({ palette } = lp); source = lp;
+  } else if (req.body?.palette !== undefined && req.body?.palette !== null) {
+    palette = cleanPalette(req.body.palette);
+    if (!palette) return bad(res, 'จานสีไม่ถูกต้อง (4–16 สี รูปแบบ #rrggbb ไม่ซ้ำกัน)');
+  }
   if (comm != null) await q(`UPDATE canvases SET commercial_price_satang=$2 WHERE day=$1 AND status='open'`, [day, comm]);
-  const r = await finishCanvas(day, { theme, theme_en: themeEn, price_satang: price, launch_price_satang: launch });
+  const r = await finishCanvas(day, { theme, theme_en: themeEn, price_satang: price, launch_price_satang: launch, palette, source });
   if (r.error) return bad(res, r.error, r.status);
   res.json({ finished: await canvasPayload(r.finished, false), next: await canvasPayload(r.next, false) });
+}));
+
+// ปุ่มสุ่มของแคนวาสถัดไป (เฉพาะผู้ดูแล): สุ่มธีมที่ไม่ซ้ำกับ 14 แผ่นล่าสุด และจานสี 4–16 สี
+// แค่เสนอ ยังไม่บันทึกอะไร ผู้ดูแลกดสุ่มใหม่ได้เรื่อยๆ แล้วส่งค่าที่เลือกมากับปุ่มจบแคนวาส
+api.get('/admin/random-next', ...admin, wrap(async (req, res) => {
+  const recent = (await q(`SELECT theme FROM canvases ORDER BY day DESC LIMIT 14`)).rows.map(r => r.theme);
+  res.set('Cache-Control', 'no-store').json({ ...randomTheme(recent), palette: randomPalette() });
+}));
+
+// ดูจานสีจาก Lospec ก่อนใช้กับแคนวาสถัดไป (เฉพาะผู้ดูแล): ?p=ลิงก์จานสี หรือ slug
+api.get('/admin/lospec', ...admin, rateLimit({ name: 'lospec', max: 30, windowMs: 60e3, by: 'user' }), wrap(async (req, res) => {
+  const r = await fetchLospec(req.query.p);
+  if (r.error) return bad(res, r.error, r.status);
+  res.set('Cache-Control', 'no-store').json({ ...r, url: lospecUrl(r.slug) });
 }));
 
 // ล้างเลเยอร์ของแขก ทั้งหมด หรือเฉพาะคนเดียว (?user=รหัส)

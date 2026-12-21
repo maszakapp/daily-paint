@@ -233,7 +233,7 @@ function palLinks(day) {
   return `<span>${esc(t('palx.title'))}</span> <a href="${b}hex" download>.hex</a> · <a href="${b}gpl" download>.gpl</a> · <a href="${b}png?scale=32" download>.png</a>`;
 }
 function renderPal() {
-  $('palExport').innerHTML = palLinks(canvas.day);
+  $('palExport').innerHTML = palLinks(canvas.day) + (canvas.palette_src ? `<br><span>${palCredit(canvas.palette_src)}</span>` : '');
   $('pal').dataset.n = canvas.palette.length;
   // สีเยอะ (เกิน 10): แบ่งเป็น 2 แถวเท่าๆ กันเสมอ จะได้ไม่มีแถวที่สองเหลือ 1–2 ช่อง
   $('pal').style.setProperty('--cols', canvas.palette.length > 10 ? Math.ceil(canvas.palette.length / 2) : canvas.palette.length);
@@ -1210,6 +1210,7 @@ async function showAdmin() {
     $('admGuestAll').dataset.day = today.day;
     admCur = today;
     $('finHint').textContent = t('adm.finishHint', today.number);
+    if (!nxPalette) rollNext('palette'); else showNextPal();
     showChatAdmin();
   } catch (e) { toast(e.message, true); }
 }
@@ -1232,8 +1233,35 @@ function fillThemeForm(c) {
   // ภาพที่ขายอยู่แก้ได้แค่ราคา
   const open = c.status === 'open';
   $('thIn').disabled = $('thEnIn').disabled = $('reroll').disabled = !open;
-  $('admPal').innerHTML = c.palette.map(h => `<span style="aspect-ratio:1;background:${esc(h)};border:2px solid var(--line)"></span>`).join('');
+  $('admPal').innerHTML = palSwatches(c.palette);
 }
+function palSwatches(p) { return p.map(h => `<span style="aspect-ratio:1;background:${esc(h)};border:2px solid var(--line)" title="${esc(h)}"></span>`).join(''); }
+// แคนวาสถัดไป: ปุ่มสุ่มธีมและจานสี (จำนวนสีสุ่ม 4–16) จานสีที่เห็นคือจานสีที่ใช้ตอนกดจบ
+// nxLospec = จานสีที่มาจาก Lospec ({ slug, name, author }) ส่ง slug ไปตอนจบ ให้เซิร์ฟเวอร์ดึงและให้เครดิตเอง
+let nxPalette = null, nxLospec = null;
+function showNextPal() {
+  $('nxPalN').innerHTML = nxPalette ? esc(t('adm.nextPal', nxPalette.length)) + (nxLospec ? ' · ' + palCredit(nxLospec) : '') : '';
+  $('nxPal').innerHTML = nxPalette ? palSwatches(nxPalette) : '';
+}
+// เครดิตจานสีจาก Lospec: ชื่อจานสี คนสร้าง และลิงก์ไปหน้าจานสี
+function palCredit(src) {
+  const name = `<a href="${esc(src.url)}" target="_blank" rel="noopener">${esc(src.name)}</a>`;
+  return src.author ? t('pal.by', { name, author: esc(src.author) }) : t('pal.from', { name });
+}
+$('nxLs').onclick = async () => {
+  const p = $('nxLsIn').value.trim();
+  if (!p) return toast(t('adm.lospecNeed'), true);
+  try { const r = await api('/admin/lospec?p=' + encodeURIComponent(p)); nxPalette = r.palette; nxLospec = r; showNextPal(); } catch (er) { toast(er.message, true); }
+};
+async function rollNext(what) {
+  try {
+    const r = await api('/admin/random-next');
+    if (what !== 'palette') { $('nxIn').value = r.theme; $('nxEnIn').value = r.theme_en || ''; }
+    if (what !== 'theme') { nxPalette = r.palette; nxLospec = null; showNextPal(); }
+  } catch (er) { toast(er.message, true); }
+}
+$('nxTheme').onclick = () => rollNext('theme');
+$('nxRoll').onclick = () => rollNext('palette');
 $('thDay').onchange = async () => { try { fillThemeForm(await api('/admin/canvases/' + $('thDay').value)); } catch (er) { toast(er.message, true); } };
 $('reroll').onclick = async () => { try { fillThemeForm(await api('/admin/canvases/' + $('thDay').value + '/reroll', { method: 'POST' })); toast(t('adm.rerollOk')); } catch (er) { toast(er.message, true); } };
 const lpVal = () => ($('lpIn').value.trim() ? Math.round(+$('lpIn').value * 100) : null);
@@ -1247,12 +1275,13 @@ $('thF').onsubmit = async e => {
 $('finF').onsubmit = async e => {
   e.preventDefault();
   if (!admCur || !confirm(t('adm.finishConfirm', admCur.number))) return;
-  const body = { theme: $('nxIn').value, theme_en: $('nxEnIn').value };
+  const body = { theme: $('nxIn').value, theme_en: $('nxEnIn').value, ...(nxLospec ? { lospec: nxLospec.slug } : { palette: nxPalette }) };
   if ($('thDay').value === admCur.day) Object.assign(body, { price_satang: Math.round(+$('prIn').value * 100), launch_price_satang: lpVal(), commercial_price_satang: Math.round(+$('cpIn').value * 100) });
   try {
     const r = await api(`/admin/canvases/${admCur.day}/finish`, { method: 'POST', body });
     toast(t('adm.finishOk', { a: r.finished.number, b: r.next.number }));
     $('nxIn').value = $('nxEnIn').value = '';
+    nxPalette = nxLospec = null; $('nxLsIn').value = '';
     showAdmin();
   } catch (er) { toast(er.message, true); }
 };

@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS canvases (
   day           DATE PRIMARY KEY,
   theme         TEXT NOT NULL,          -- ธีมภาษาไทย
   theme_en      TEXT,                   -- ธีมภาษาอังกฤษ
-  palette       TEXT[] NOT NULL,       -- จานสีของวันนั้น (8–16 สี สุ่มรายวัน)
+  palette       TEXT[] NOT NULL,       -- จานสีของวันนั้น (4–16 สี สุ่มรายวัน)
   status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','on_sale','closed')),
   price_satang  INTEGER NOT NULL,
   locked_at     TIMESTAMPTZ,
@@ -130,7 +130,7 @@ CREATE TABLE IF NOT EXISTS ase_tokens (
   last_used  TIMESTAMPTZ
 );
 
--- จานสีรายวันมี 8–16 สี: ขยายช่วงเลขสีของตารางเดิม
+-- จานสีรายวันมี 4–16 สี: ขยายช่วงเลขสีของตารางเดิม
 -- (ทำเฉพาะครั้งแรก ไม่ล็อกและไล่ตรวจตาราง pixels ทุกครั้งที่เปิดเซิร์ฟเวอร์)
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pixels_color_check'
@@ -235,6 +235,10 @@ DO $$ BEGIN
   END IF;
 END $$;
 ALTER TABLE canvases ADD COLUMN IF NOT EXISTS commercial_price_satang INTEGER;
+-- จานสีที่มาจาก Lospec (ไม่มี = ระบบสุ่มเอง): ชื่อจานสี ชื่อคนสร้าง และ slug ไว้ให้เครดิตและลิงก์กลับ
+ALTER TABLE canvases ADD COLUMN IF NOT EXISTS palette_slug TEXT;
+ALTER TABLE canvases ADD COLUMN IF NOT EXISTS palette_name TEXT;
+ALTER TABLE canvases ADD COLUMN IF NOT EXISTS palette_author TEXT;
 
 -- ราคาดอลลาร์ (เว็บภาษาอังกฤษ จ่ายผ่าน PayPal): สกุลที่เก็บจริง และยอดในหน่วยย่อยของสกุลนั้น (เซ็นต์)
 -- amount_satang ยังเป็นราคาบาท ใช้คิดรายได้และสรุปยอดเหมือนเดิม

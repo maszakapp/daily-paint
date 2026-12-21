@@ -45,11 +45,11 @@ test('เลเยอร์แขก', { skip: !DB && 'ไม่มี TEST_DATA
     });
 
     await t.test('แขกวาดทับกันได้ ลบได้เฉพาะของตัวเอง และใช้กติกาเดียวกับแคนวาสหลัก', async () => {
-      await call('/api/canvas/today/guest-pixels', { method: 'POST', token: g2.token, body: { set: [[5, 5, 4]], erase: [[0, 0]], day } });
+      await call('/api/canvas/today/guest-pixels', { method: 'POST', token: g2.token, body: { set: [[5, 5, 1]], erase: [[0, 0]], day } });
       const rows = (await pool.query(`SELECT x,y,color,user_id FROM guest_pixels ORDER BY x`)).rows;
-      assert.deepEqual(rows.map(r => [r.x, r.y, r.color, r.user_id]), [[0, 0, 3, g1.user.id], [5, 5, 4, g2.user.id]]);
+      assert.deepEqual(rows.map(r => [r.x, r.y, r.color, r.user_id]), [[0, 0, 3, g1.user.id], [5, 5, 1, g2.user.id]]);
       assert.equal((await call('/api/canvas/today/guest-pixels', { method: 'POST', token: g1.token, body: { set: Array.from({ length: 20001 }, (_, i) => [i % 256, (i >> 8) % 256, 1]) } })).status, 400);
-      // สีเกินจานสี (จานสีสุ่มได้ 8–16 สี จึงใช้เลขถัดจากสีสุดท้าย)
+      // สีเกินจานสี (จานสีสุ่มได้ 4–16 สี จึงใช้เลขถัดจากสีสุดท้าย)
       const n = (await call('/api/canvas/today')).data.palette.length;
       if (n < 16) assert.equal((await call('/api/canvas/today/guest-pixels', { method: 'POST', token: g1.token, body: { set: [[1, 1, n]], day } })).status, 409);
       assert.equal((await call('/api/canvas/today/guest-pixels', { method: 'POST', token: g1.token, body: { set: [[1, 1, 1]], day: '2020-01-01' } })).status, 409);

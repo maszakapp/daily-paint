@@ -39,7 +39,7 @@ test('วาดได้ไม่จำกัด แต่ยังนับพ�
     // ต่อครั้งยังส่งได้ไม่เกิน 20,000 จุด
     assert.equal((await call('/api/canvas/today/pixels', { method: 'POST', token: a.token, body: { set: block(40000, 20001, 3) } })).status, 400);
     // ถูกคนอื่นวาดทับ ตัวนับลดลง (ตัวเลขเดียวกับที่ใช้แบ่งรายได้)
-    assert.deepEqual((await call('/api/canvas/today/pixels', { method: 'POST', token: b.token, body: { set: block(0, 1000, 4) } })).data, { used: 1000 });
+    assert.deepEqual((await call('/api/canvas/today/pixels', { method: 'POST', token: b.token, body: { set: block(0, 1000, 3) } })).data, { used: 1000 });
     assert.deepEqual((await call('/api/canvas/today/pixels', { method: 'POST', token: a.token, body: { set: [] } })).data, { used: 39000 });
   } finally {
     server.close();
