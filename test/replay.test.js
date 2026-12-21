@@ -100,7 +100,7 @@ test('เล่นย้อนการวาด', { skip: !DB && 'ไม่ม�
     });
 
     // วาดเพิ่มให้มีภาพ แล้วปิดวัน
-    await call('/api/canvas/today/pixels', { method: 'POST', token: a.token, body: { set: Array.from({ length: 16 }, (_, i) => [40 + (i % 4), 40 + Math.floor(i / 4), 4]), day } });
+    await call('/api/canvas/today/pixels', { method: 'POST', token: a.token, body: { set: Array.from({ length: 16 }, (_, i) => [40 + (i % 4), 40 + Math.floor(i / 4), 3]), day } });
     await tick(Date.now() + 864e5);
 
     await t.test('วันที่ปิดแล้ว: คนที่ยังไม่ซื้อได้แบบหยาบ 64×64 เท่านั้น', async () => {
@@ -110,7 +110,7 @@ test('เล่นย้อนการวาด', { skip: !DB && 'ไม่ม�
         assert.equal(r.data.mode, 'coarse');
         assert.equal(r.data.size, 64);
         assert.ok(decode(r).every(([x, y]) => x < 64 && y < 64));
-        assert.ok(decode(r).some(o => o.join() === '10,10,4')); // ช่องของพิกเซล 40–43 ขึ้นเป็นสีเดียว
+        assert.ok(decode(r).some(o => o.join() === '10,10,3')); // ช่องของพิกเซล 40–43 ขึ้นเป็นสีเดียว
       }
       assert.ok((await call('/api/canvases')).data.find(c => c.day === day).has_replay);
     });

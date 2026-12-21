@@ -68,7 +68,7 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
     // A วาด 30, B วาด 20 (ทับของ A 5 จุด)
     const setA = Array.from({ length: 30 }, (_, i) => [i, 0, 2]);
     assert.equal((await call('/api/canvas/today/pixels', { method: 'POST', token: a.token, body: { set: setA } })).data.used, 30);
-    const setB = Array.from({ length: 20 }, (_, i) => [i + 25, 0, 5]);
+    const setB = Array.from({ length: 20 }, (_, i) => [i + 25, 0, 3]);
     assert.equal((await call('/api/canvas/today/pixels', { method: 'POST', token: b.token, body: { set: setB } })).data.used, 20);
     // B ลบพิกเซลของ A ไม่ได้
     await call('/api/canvas/today/pixels', { method: 'POST', token: b.token, body: { erase: [[0, 0]] } });
@@ -82,12 +82,12 @@ test('วาด → ถ่ายภาพ → ซื้อ → จ่าย → 
 
     // ธีมสุ่มมีทั้งไทยและอังกฤษ; สุ่มจานสีใหม่ได้เฉพาะก่อนมีคนวาด
     assert.ok(today.theme && today.theme_en);
-    assert.ok(today.palette.length >= 8 && today.palette.length <= 16);
+    assert.ok(today.palette.length >= 4 && today.palette.length <= 16);
     assert.equal((await call(`/api/admin/canvases/${today.day}/reroll`, { method: 'POST', token: admin.token })).status, 409);
     const tm = new Date(Date.parse(today.day) + 864e5).toISOString().slice(0, 10);
     const rr = await call(`/api/admin/canvases/${tm}/reroll`, { method: 'POST', token: admin.token });
     assert.equal(rr.status, 200);
-    assert.ok(rr.data.palette.length >= 8 && rr.data.palette.length <= 16);
+    assert.ok(rr.data.palette.length >= 4 && rr.data.palette.length <= 16);
     assert.equal((await call(`/api/admin/canvases/${tm}/reroll`, { method: 'POST', token: a.token })).status, 403);
     const th = await call(`/api/admin/canvases/${tm}`, { method: 'PATCH', token: admin.token, body: { theme: 'แมวอวกาศ', theme_en: 'Space cats' } });
     assert.deepEqual([th.data.theme, th.data.theme_en], ['แมวอวกาศ', 'Space cats']);

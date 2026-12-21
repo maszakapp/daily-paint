@@ -50,8 +50,27 @@ test('จบแคนวาสและราคาเปิดตัว', { ski
     const g = (await call('/api/auth/register', { method: 'POST', body: { email: 'g@x.th', password: 'password123' } })).data;
     assert.equal((await call('/api/canvas/today/guest-pixels', { method: 'POST', token: g.token, body: { set: [[9, 9, 1]], day: d1.day } })).status, 200);
 
+    // ปุ่มสุ่มธีมและจานสีของแคนวาสถัดไป: เฉพาะผู้ดูแล, ธีมไม่ซ้ำแผ่นล่าสุด, จานสี 4–16 สี
+    assert.equal((await call('/api/admin/random-next', { token: pnt.token })).status, 403);
+    assert.equal((await call('/api/admin/random-next')).status, 401);
+    const sizes = new Set();
+    for (let k = 0; k < 40; k++) {
+      const r = await call('/api/admin/random-next', { token: adm.token });
+      assert.equal(r.status, 200);
+      assert.ok(r.data.theme && r.data.theme_en);
+      assert.notEqual(r.data.theme, d1.theme);
+      assert.ok(r.data.palette.length >= 4 && r.data.palette.length <= 16);
+      sizes.add(r.data.palette.length);
+    }
+    assert.ok(sizes.size >= 4, 'จำนวนสีไม่ตายตัว');
+    // จานสีที่ส่งมาไม่ถูกต้อง
+    for (const bad of [['#000000', '#ffffff', '#ff0000'], Array(5).fill('#123456'), ['#000000', '#ffffff', '#ff0000', 'red'], 'x', Array.from({ length: 17 }, (_, i) => '#0000' + i.toString(16).padStart(2, '0'))])
+      assert.equal((await call(`/api/admin/canvases/${d1.day}/finish`, { method: 'POST', token: adm.token, body: { theme: 'ป่า', palette: bad } })).status, 400);
+    assert.equal((await call('/api/canvas/today')).data.number, 1); // ยังไม่จบ
+
+    const nextPal = ['#1A1C2C', '#5d275d', '#ef7d57', '#ffcd75'];
     const fin = await call(`/api/admin/canvases/${d1.day}/finish`, { method: 'POST', token: adm.token,
-      body: { theme: 'ป่า', theme_en: 'Forest', price_satang: 14900, launch_price_satang: 7900 } });
+      body: { theme: 'ป่า', theme_en: 'Forest', price_satang: 14900, launch_price_satang: 7900, palette: nextPal } });
     assert.equal(fin.status, 200, JSON.stringify(fin.data));
     assert.equal(fin.data.finished.status, 'on_sale');
     assert.equal(fin.data.finished.price_satang, 7900); // ราคาเปิดตัว
@@ -61,6 +80,8 @@ test('จบแคนวาสและราคาเปิดตัว', { ski
     assert.equal(fin.data.next.number, 2);
     assert.equal(fin.data.next.theme, 'ป่า');
     assert.equal(fin.data.next.theme_en, 'Forest');
+    assert.deepEqual(fin.data.next.palette, nextPal.map(h => h.toLowerCase())); // จานสี 4 สีที่ผู้ดูแลสุ่มไว้
+    assert.notDeepEqual(fin.data.finished.palette, fin.data.next.palette); // จานสีของแผ่นที่จบไม่เปลี่ยน
     assert.equal(fin.data.next.status, 'open');
     assert.equal((await pool.query(`SELECT COUNT(*)::int AS n FROM guest_pixels`)).rows[0].n, 0);
 
@@ -106,7 +127,36 @@ test('จบแคนวาสและราคาเปิดตัว', { ski
     assert.equal(f2.data.finished.status, 'closed'); // ไม่มีใครวาด จึงไม่เปิดขาย
     assert.equal(f2.data.next.number, 3);
     assert.equal(f2.data.next.theme, 'ทะเล');
-    assert.ok(f2.data.next.palette.length >= 8); // สุ่มจานสีใหม่
+    assert.ok(f2.data.next.palette.length >= 4 && f2.data.next.palette.length <= 16); // ไม่ส่งจานสีมา: สุ่มใหม่ 4–16 สี
+    assert.equal(f2.data.next.palette_src, null);
+
+    // จานสีจาก Lospec: ดึงชุดเดียวจากลิงก์ที่ผู้ดูแลวาง (จำลองเซิร์ฟเวอร์ Lospec)
+    const realFetch = globalThis.fetch, asked = [];
+    globalThis.fetch = async (url, opts) => {
+      if (!String(url).startsWith('https://lospec.com/')) return realFetch(url, opts);
+      asked.push(String(url));
+      const slug = String(url).match(/palette-list\/(.+)\.json$/)[1];
+      if (slug === 'tiny-4') return Response.json({ name: 'Tiny 4', author: 'someone', colors: ['0f0f1b', '565a75', 'c6b7be', 'fafbf6'] });
+      if (slug === 'big-32') return Response.json({ name: 'Big', author: 'x', colors: Array.from({ length: 32 }, (_, i) => (i * 4000).toString(16).padStart(6, '0')) });
+      return Response.json({ error: 'file not found' }, { status: 404 });
+    };
+    try {
+      assert.equal((await call('/api/admin/lospec?p=tiny-4', { token: pnt.token })).status, 403);
+      const lp = await call('/api/admin/lospec?p=' + encodeURIComponent('https://lospec.com/palette-list/tiny-4'), { token: adm.token });
+      assert.equal(lp.status, 200, JSON.stringify(lp.data));
+      assert.deepEqual([lp.data.name, lp.data.author, lp.data.palette], ['Tiny 4', 'someone', ['#0f0f1b', '#565a75', '#c6b7be', '#fafbf6']]);
+      assert.equal((await call('/api/admin/lospec?p=nope', { token: adm.token })).status, 404);
+      assert.equal((await call('/api/admin/lospec?p=big-32', { token: adm.token })).status, 400); // เกิน 16 สี
+      assert.equal((await call('/api/admin/lospec?p=' + encodeURIComponent('https://evil.example/palette-list/x'), { token: adm.token })).status, 400);
+      const d3 = f2.data.next.day;
+      assert.equal((await call(`/api/admin/canvases/${d3}/finish`, { method: 'POST', token: adm.token, body: { theme: 'ฝน', lospec: 'big-32' } })).status, 400);
+      const f3 = await call(`/api/admin/canvases/${d3}/finish`, { method: 'POST', token: adm.token, body: { theme: 'ฝน', lospec: 'tiny-4', palette: ['#000000', '#111111', '#222222', '#333333'] } });
+      assert.equal(f3.status, 200, JSON.stringify(f3.data));
+      assert.deepEqual(f3.data.next.palette, ['#0f0f1b', '#565a75', '#c6b7be', '#fafbf6']); // ใช้จานสีจาก Lospec ที่เซิร์ฟเวอร์ดึงเอง
+      assert.deepEqual(f3.data.next.palette_src, { name: 'Tiny 4', author: 'someone', url: 'https://lospec.com/palette-list/tiny-4' });
+      assert.ok(asked.every(u => /^https:\/\/lospec\.com\/palette-list\/[a-z0-9-]+\.json$/.test(u)));
+      assert.equal((await call('/api/canvas/today')).data.palette_src.name, 'Tiny 4');
+    } finally { globalThis.fetch = realFetch; }
 
     // ฐานข้อมูลเดิมที่ยังไม่มีราคาเปิดตัว: แคนวาสที่เปิดอยู่เปลี่ยนเป็น 99/149 บาท ส่วนภาพที่ขายแล้วไม่เปลี่ยน
     await pool.query(`ALTER TABLE canvases DROP COLUMN launch_price_satang`);

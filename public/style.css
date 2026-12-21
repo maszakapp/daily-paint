@@ -157,8 +157,8 @@ body.painter .painter-only,body.admin .painter-only,body.admin .admin-only,body.
 .stats div{background:var(--soft);border-radius:16px;padding:14px}
 .stats div b{display:block;font:900 22px/1.2 var(--disp)}
 .stats div span{font-size:13px}
-#admPal{display:grid;grid-template-columns:repeat(auto-fill,minmax(30px,1fr));gap:6px}
-#admPal span{border-radius:50%!important;border:2px solid var(--hair)!important}
+#admPal,#nxPal{display:grid;grid-template-columns:repeat(auto-fill,minmax(30px,1fr));gap:6px}
+#admPal span,#nxPal span{border-radius:50%!important;border:2px solid var(--hair)!important}
 .pos{color:#1f9d57}.neg{color:#d6343a}
 dialog{border:1px solid var(--hair);border-radius:26px;background:var(--card);color:var(--ink);width:min(420px,92vw);padding:26px;box-shadow:0 40px 80px -30px #000a}
 dialog::backdrop{background:color-mix(in srgb,var(--paper) 40%,#000a);backdrop-filter:blur(6px)}
@@ -395,3 +395,4 @@ dialog.buy-d{width:min(480px,94vw);padding:22px}
 }
 .chat-fab b{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--acc);color:var(--acc-ink);font:700 12px/20px var(--disp);text-align:center}
 .chat-fab b[hidden]{display:none}
+.nxpal{display:grid;gap:8px}

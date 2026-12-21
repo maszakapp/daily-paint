@@ -152,7 +152,7 @@ test('ช่องโหว่ที่แก้แล้วต้องไม�
 
     // วาด แล้วปิดวัน
     await call('/api/canvas/today/pixels', { method: 'POST', token: a.token, body: { set: Array.from({ length: 30 }, (_, i) => [i, 3, 2]), day: dayKey() } });
-    await call('/api/canvas/today/pixels', { method: 'POST', token: b.token, body: { set: Array.from({ length: 20 }, (_, i) => [i, 9, 4]), day: dayKey() } });
+    await call('/api/canvas/today/pixels', { method: 'POST', token: b.token, body: { set: Array.from({ length: 20 }, (_, i) => [i, 9, 3]), day: dayKey() } });
     const day = dayKey();
     assert.equal((await call(`/api/canvases/${day}/live.png`)).status, 200); // ระหว่างวาดยังดูได้
     await tick(Date.now() + 864e5);

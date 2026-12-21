@@ -157,18 +157,24 @@ async function nextKey() {
   return m ? addDays(m, 1) : START_DAY;
 }
 
-// ผู้ดูแลกดจบแคนวาส: เตรียมแผ่นถัดไป (ธีมที่ผู้ดูแลใส่ + จานสีสุ่มใหม่) แล้วล็อกแผ่นนี้และเปิดขาย
+// ผู้ดูแลกดจบแคนวาส: เตรียมแผ่นถัดไป (ธีมที่ผู้ดูแลใส่ + จานสีที่ผู้ดูแลสุ่มไว้ หรือสุ่มใหม่) แล้วล็อกแผ่นนี้และเปิดขาย
 // prices: { price_satang, launch_price_satang } ของแผ่นที่จบ (ไม่ส่ง = ใช้ค่าเดิม, launch null = ไม่มีราคาเปิดตัว)
-export async function finishCanvas(day, { theme, theme_en, price_satang, launch_price_satang } = {}, now = Date.now()) {
+// palette: จานสีของแผ่นถัดไปที่ผู้ดูแลเห็นในหน้าผู้ดูแล (ตรวจแล้ว) ไม่ส่ง = สุ่มใหม่
+// source: { slug, name, author } ถ้าจานสีมาจาก Lospec (ไว้ให้เครดิตคนสร้างจานสี)
+export async function finishCanvas(day, { theme, theme_en, price_satang, launch_price_satang, palette, source } = {}, now = Date.now()) {
   if (day !== await currentDay(now)) return { error: 'จบได้เฉพาะแคนวาสที่กำลังวาดอยู่', status: 409 };
   // แผ่นถัดไป: ใช้แผ่นที่สร้างไว้ล่วงหน้าแล้วถ้ามี ไม่งั้นสร้างใหม่
   let next = (await q(`SELECT MIN(day)::text AS d FROM canvases WHERE status='open' AND day > $1`, [day])).rows[0].d;
   if (!next) { next = await nextKey(); await ensureCanvas(next); }
   await q(
     `UPDATE canvases SET theme=$2, theme_en=$3, started_at=$4, rev=rev+1,
-        palette = CASE WHEN EXISTS (SELECT 1 FROM pixels WHERE day=$1) THEN palette ELSE $5::text[] END
+        palette = CASE WHEN EXISTS (SELECT 1 FROM pixels WHERE day=$1) THEN palette ELSE $5::text[] END,
+        palette_slug = CASE WHEN EXISTS (SELECT 1 FROM pixels WHERE day=$1) THEN palette_slug ELSE $6 END,
+        palette_name = CASE WHEN EXISTS (SELECT 1 FROM pixels WHERE day=$1) THEN palette_name ELSE $7 END,
+        palette_author = CASE WHEN EXISTS (SELECT 1 FROM pixels WHERE day=$1) THEN palette_author ELSE $8 END
       WHERE day=$1`,
-    [next, theme, theme_en || null, new Date(now), randomPalette()]);
+    [next, theme, theme_en || null, new Date(now), palette || randomPalette(),
+      palette && source ? source.slug : null, palette && source ? source.name : null, palette && source ? source.author || null : null]);
   if (price_satang != null || launch_price_satang !== undefined)
     await q(`UPDATE canvases SET price_satang=COALESCE($2,price_satang),
                launch_price_satang = CASE WHEN $4 THEN $3 ELSE launch_price_satang END WHERE day=$1`,

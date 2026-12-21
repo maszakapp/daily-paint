@@ -32,11 +32,22 @@ export function generatePalette(n = 8) {
   return [...new Set(out)].length === n ? out : generatePalette(n);
 }
 
-// สุ่มจำนวนสี 8–16 ทุกวัน; ถ้าได้ 8 สี ครึ่งหนึ่งใช้จานสีคัดสรร
+// จำนวนสีต่อวัน: สุ่มได้ตั้งแต่ 4 ถึง 16 สี (บางวัน 4 บางวัน 6 บางวัน 12)
+export const MIN_COLORS = 4, MAX_COLORS = 16;
+
+// สุ่มจำนวนสี 4–16 ทุกวัน; ถ้าได้ 8 สี ครึ่งหนึ่งใช้จานสีคัดสรร
 export function randomPalette() {
-  const n = 8 + Math.floor(Math.random() * 9);
+  const n = MIN_COLORS + Math.floor(Math.random() * (MAX_COLORS - MIN_COLORS + 1));
   if (n === 8 && Math.random() < 0.5) return [...pick(PALETTES)];
   return generatePalette(n);
+}
+
+// ตรวจจานสีที่ผู้ดูแลส่งมา (จากปุ่มสุ่ม): 4–16 สี รูปแบบ #rrggbb ไม่ซ้ำกัน คืนค่าเป็นตัวพิมพ์เล็ก หรือ null ถ้าไม่ถูกต้อง
+export function cleanPalette(p) {
+  if (!Array.isArray(p) || p.length < MIN_COLORS || p.length > MAX_COLORS) return null;
+  if (!p.every(h => typeof h === 'string' && /^#[0-9a-fA-F]{6}$/.test(h))) return null;
+  const out = p.map(h => h.toLowerCase());
+  return new Set(out).size === out.length ? out : null;
 }
 
 // สุ่มธีมที่ไม่ซ้ำกับธีมที่ใช้ไปเมื่อเร็วๆ นี้

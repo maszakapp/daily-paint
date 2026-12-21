@@ -49,7 +49,7 @@ function DP.encode(date, grid)
   return string.format("DP1;%s;%d;%d;%d;%d;%s", date, x0, y0, x1 - x0 + 1, y1 - y0 + 1, table.concat(out)), n
 end
 
--- แปลงสี RGB เป็นสีที่ใกล้ที่สุดในจานสี (palette = {{r,g,b},...} 8–16 สี) คืนค่าเลขสีเริ่มที่ 0
+-- แปลงสี RGB เป็นสีที่ใกล้ที่สุดในจานสี (palette = {{r,g,b},...} 4–16 สี) คืนค่าเลขสีเริ่มที่ 0
 function DP.nearest(palette, r, g, b)
   local best, bd = 0, math.huge
   for i, c in ipairs(palette) do
@@ -97,7 +97,7 @@ function DP.safeTempDir(tempPath, isWindows, publicDir)
   return "C:\\Users\\Public"
 end
 
--- อ่านข้อความจากเซิร์ฟเวอร์: บรรทัด date, number, theme, แล้วสีบรรทัดละสี (8–16 สี)
+-- อ่านข้อความจากเซิร์ฟเวอร์: บรรทัด date, number, theme, แล้วสีบรรทัดละสี (4–16 สี)
 function DP.parseDay(text)
   local lines = {}
   for line in (text or ""):gmatch("[^\r\n]+") do lines[#lines + 1] = line end
