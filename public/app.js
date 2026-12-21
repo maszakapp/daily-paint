@@ -789,6 +789,7 @@ async function showShop() {
         ${onSale ? `<button class="big" data-buy="${esc(c.day)}" data-price="${Number(c.price_satang)}" data-cprice="${Number(c.commercial_price_satang)}" data-uprice="${Number(c.price_usd_cents)}" data-ucprice="${Number(c.commercial_usd_cents)}">${t('shop.buy', money(c.price_satang, c.price_usd_cents))}</button>${launchTag(c)}${licLine(c)}` : '<div class="mute">' + t('shop.closed') + '</div>'}${mockRow(c)}</div>`;
     }).join('');
     drawProtected(L);
+    initMockRows(L);
   } catch (e) { L.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
 }
 
@@ -860,8 +861,74 @@ $('m3dD').addEventListener('close', () => { m3Close?.(); m3Close = null; });
 const MOCKS = ['mug', 'tee', 'poster', 'phone', 'tote', 'sticker', 'phonecase', 'cushion', 'puzzle', 'mousepad', 'keychain', 'desktop'];
 function mockRow(c) {
   if (!c.preview_url) return '';
-  return `<div class="mocks" role="list" aria-label="${esc(t('mock.title'))}">${MOCKS.map(m =>
-    `<figure role="listitem"><canvas class="prot mock" width="240" height="240" data-day="${esc(c.day)}" data-mock="${m}" role="img" aria-label="${esc(t('mock.' + m))}"></canvas><figcaption>${esc(t('mock.' + m))}</figcaption></figure>`).join('')}</div><p class="lbl mocknote">${esc(t('mock.note'))}</p>`;
+  return `<div class="mockwrap"><div class="mocks" role="list" aria-label="${esc(t('mock.title'))}">${MOCKS.map(m =>
+    `<figure role="listitem"><canvas class="prot mock" width="240" height="240" data-day="${esc(c.day)}" data-mock="${m}" role="img" aria-label="${esc(t('mock.' + m))}"></canvas><figcaption>${esc(t('mock.' + m))}</figcaption></figure>`).join('')}</div>`
+    + `<button type="button" class="mscroll prev" data-mscroll="-1" aria-label="${esc(t('mock.prev'))}" hidden>‹</button>`
+    + `<button type="button" class="mscroll next" data-mscroll="1" aria-label="${esc(t('mock.next'))}" hidden>›</button>`
+    + `<div class="mhint" aria-hidden="true"></div></div><p class="lbl mocknote">${esc(t('mock.note'))}</p>`;
+}
+// แถวภาพจำลองเลื่อนแนวนอน: มือถือปัด, คอมใช้ปุ่มลูกศร ลากด้วยเมาส์ หรือ Shift+ล้อเมาส์
+// ขอบที่ยังมีภาพต่อจะจางลง และไกด์ "เลื่อนดูเพิ่ม" โชว์แป๊บเดียวครั้งแรกที่แถวเลื่อนเข้ามาในจอ
+let mockHinted = false;
+const mockHintIO = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  mockHintIO.unobserve(e.target);
+  if (!mockHinted && mockRowCanScroll(e.target)) { mockHinted = true; showMockHint(e.target); }
+}), { threshold: 0.6 }) : null;
+const mockRowCanScroll = w => { const r = w.querySelector('.mocks'); return r.scrollWidth > r.clientWidth + 4; };
+function mockEdges(w) {
+  const r = w.querySelector('.mocks'), max = r.scrollWidth - r.clientWidth;
+  const l = r.scrollLeft > 4, rt = r.scrollLeft < max - 4;
+  w.classList.toggle('more-l', l); w.classList.toggle('more-r', rt);
+  w.querySelector('.prev').hidden = !l; w.querySelector('.next').hidden = !rt;
+}
+function showMockHint(w) {
+  const h = w.querySelector('.mhint'), r = w.querySelector('.mocks');
+  h.innerHTML = `${esc(t(matchMedia('(hover: none)').matches ? 'mock.swipe' : 'mock.more'))} <i>→</i>`;
+  h.classList.add('show');
+  let done = false;
+  const hide = () => { if (done) return; done = true; h.classList.remove('show'); };
+  setTimeout(hide, 2800);
+  // ขยับแถวไปทางขวานิดหนึ่งแล้วกลับ ให้เห็นว่ามีภาพต่อ (ไม่ขยับถ้าผู้ใช้ตั้งให้ลดการเคลื่อนไหว)
+  if (r.scrollLeft < 5 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    r.scrollBy({ left: 56, behavior: 'smooth' });
+    setTimeout(() => r.scrollTo({ left: 0, behavior: 'smooth' }), 650);
+  }
+  for (const ev of ['pointerdown', 'wheel', 'touchstart']) w.addEventListener(ev, hide, { once: true, passive: true });
+  w.addEventListener('click', hide, { once: true });
+}
+function initMockRows(root) {
+  root.querySelectorAll('.mockwrap:not([data-ok])').forEach(w => {
+    w.dataset.ok = '1';
+    const r = w.querySelector('.mocks');
+    r.addEventListener('scroll', () => mockEdges(w), { passive: true });
+    if ('ResizeObserver' in window) new ResizeObserver(() => mockEdges(w)).observe(r);
+    mockEdges(w);
+    w.querySelectorAll('[data-mscroll]').forEach(b => b.addEventListener('click', () =>
+      r.scrollBy({ left: Number(b.dataset.mscroll) * Math.max(120, r.clientWidth * 0.8), behavior: 'smooth' })));
+    // ลากด้วยเมาส์ (นิ้วบนมือถือเลื่อนเองอยู่แล้ว) ถ้าลากเกิน 5px จะไม่นับเป็นการคลิกเปิดภาพ 3D
+    let sx = 0, sl = 0, down = false, moved = false;
+    r.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      down = true; moved = false; sx = e.clientX; sl = r.scrollLeft;
+    });
+    r.addEventListener('pointermove', e => {
+      if (!down) return;
+      const dx = e.clientX - sx;
+      if (!moved && Math.abs(dx) > 5) { moved = true; r.classList.add('dragging'); r.setPointerCapture?.(e.pointerId); }
+      if (moved) r.scrollLeft = sl - dx;
+    });
+    const up = () => {
+      if (!down) return; down = false;
+      if (!moved) return;
+      r.classList.remove('dragging');
+      // ปล่อยเมาส์แล้วให้แถวเข้าที่ตามช่องเหมือนเดิม
+      r.scrollBy({ left: 0, behavior: 'smooth' });
+    };
+    r.addEventListener('pointerup', up); r.addEventListener('pointercancel', up);
+    r.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+    if (mockHintIO) mockHintIO.observe(w);
+  });
 }
 const licLine = c => `<div class="lic mute">${esc(t('shop.licence', money(c.commercial_price_satang, c.commercial_usd_cents)))} <a href="/terms#licence">${esc(t('shop.licenceMore'))}</a></div>`;
 function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
