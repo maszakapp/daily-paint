@@ -18,6 +18,17 @@ test('ภาพจำลองสินค้าและสิทธิ์ก�
   // ภาพหลักใช้ภาพตัวอย่างมีลายน้ำ ภาพจำลองใช้ภาพเล็ก mock.png
   assert.match(app, /\/api\/canvases\/\$\{encodeURIComponent\(day\)\}\/\$\{kind\}\.png/);
   assert.match(app, /loadBmp\(day, el\.dataset\.mock \? 'mock' : 'preview'\)/);
+  // แถวภาพจำลองเลื่อนแนวนอนได้: ปัดบนภาพได้บนมือถือ, ปุ่มลูกศรและลากเมาส์บนคอม, ไกด์เลื่อนโชว์แป๊บเดียว
+  const css = await read('public/style.css');
+  assert.match(css, /\.gal \.mocks canvas\.prot\{touch-action:pan-x pan-y pinch-zoom\}/);
+  assert.match(css, /\.mocks\{[^}]*overflow-x:auto/);
+  assert.match(css, /@media \(hover:none\)\{\.mscroll\{display:none\}\}/);
+  assert.match(mock, /class="mscroll prev"/);
+  assert.match(mock, /class="mscroll next"/);
+  assert.match(mock, /class="mhint"/);
+  assert.match(app, /drawProtected\(L\);\n\s*initMockRows\(L\);/);
+  assert.match(app, /setTimeout\(hide, 2800\)/);
+  for (const k of ['mock.more', 'mock.swipe', 'mock.prev', 'mock.next']) assert.match(i18n, new RegExp(`'${k.replace('.', '\\.')}': \\['[^']+', '[^']+'\\]`));
   // ข้อกำหนด: ไทยและอังกฤษ
   assert.match(terms, /id="licence"/);
   assert.match(terms, /เชิงพาณิชย์/);

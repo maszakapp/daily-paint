@@ -269,7 +269,28 @@ body.shield canvas.prot{filter:blur(18px);opacity:.25}
 .mocks figure{flex:0 0 112px;margin:0;scroll-snap-align:start;text-align:center}
 .gal .mocks canvas.prot{width:112px;height:112px;border-radius:10px;image-rendering:auto;background:#efece6}
 .mocks figcaption{font-size:12px;color:var(--mute,#777);margin-top:4px}
-.gal .feature .mocks{grid-column:1/-1}
+.gal .feature .mockwrap{grid-column:1/-1}
+/* ปัดแถวในแนวนอนได้แม้นิ้วแตะอยู่บนภาพ (ภาพกันเซฟอื่นๆ ยังให้เลื่อนแค่แนวตั้ง) */
+.gal .mocks canvas.prot{touch-action:pan-x pan-y pinch-zoom}
+.mockwrap{position:relative;min-width:0}
+/* ขอบที่ยังมีภาพต่อจะจางลง บอกว่าเลื่อนได้ */
+.mockwrap.more-r .mocks{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 56px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 56px),transparent)}
+.mockwrap.more-l .mocks{-webkit-mask-image:linear-gradient(90deg,transparent,#000 56px);mask-image:linear-gradient(90deg,transparent,#000 56px)}
+.mockwrap.more-l.more-r .mocks{-webkit-mask-image:linear-gradient(90deg,transparent,#000 56px,#000 calc(100% - 56px),transparent);mask-image:linear-gradient(90deg,transparent,#000 56px,#000 calc(100% - 56px),transparent)}
+.mscroll{position:absolute;top:44px;z-index:2;width:40px;height:40px;min-width:0;min-height:0;padding:0;border-radius:50%;font-size:24px;line-height:1;
+  background:var(--card);color:var(--ink);border:1px solid var(--hair);box-shadow:0 6px 16px -8px #0008}
+.mscroll.prev{left:-6px}.mscroll.next{right:-6px}
+.mscroll[hidden]{display:none}
+@media (hover:none){.mscroll{display:none}}
+@media (hover:hover){.mocks{cursor:grab}}
+.mocks.dragging{cursor:grabbing;scroll-snap-type:none;user-select:none}
+.mhint{position:absolute;right:46px;top:52px;z-index:3;pointer-events:none;white-space:nowrap;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;
+  background:var(--ink);color:var(--paper);box-shadow:0 8px 20px -10px #000a;opacity:0;transform:translateX(10px);transition:opacity .35s,transform .35s}
+.mhint.show{opacity:1;transform:none}
+.mhint i{display:inline-block;font-style:normal;animation:mhint .9s ease-in-out infinite}
+@keyframes mhint{50%{transform:translateX(5px)}}
+@media (hover:none){.mhint{right:12px}}
+@media (prefers-reduced-motion:reduce){.mhint i{animation:none}}
 .lic{font-size:13px;margin-top:8px}
 .libmeta{margin:-2px 0 8px}
 .lic-b{display:block;text-align:center;margin-top:8px}
